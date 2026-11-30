@@ -1,5 +1,13 @@
 # Glyph Reef
 
+![The eight Studio pictures as live glyphs: Neon city, Visor, Back alley, Night rider, Arcology, Neon gate, Data tunnel, Wire globe](docs/scenes.jpg)
+
+*The eight Studio pictures. Each is a three.js scene turned into glyphs every frame. Captured in headless Chrome on WebGPU at 390 x 844.*
+
+![Glyphs chosen on the GPU: Night rider at full and half scene scale, Neon gate with contour strokes, Visor](docs/gpu-glyphs.jpg)
+
+*Glyphs chosen by the GPU pass: Night rider at full and at half scene scale, Neon gate with Edges on, Visor.*
+
 Live ASCII scenes rasterised to a glyph grid: a reef, a jellyfish drift, a winter tree, a night rain walk,
 a campfire, a spiral galaxy, a retro horizon, a turning sculpture, and a studio that redraws any picture you upload.
 
