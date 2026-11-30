@@ -1,0 +1,2456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glyph Reef</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* layout: the glyph canvas fills the screen; a title strip and a thumb-reach dock float over it, options rise as a tabbed sheet */
+  --abyss: #03060c;
+  --panel: #070d17;
+  --line: #1c2c42;
+  --foam: #d3ece6;
+  --mute: #7790a2;
+  --ember: #ff8f33;
+  --mono: "JetBrains Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  overflow: hidden; background: var(--abyss); color: var(--foam);
+  font: 400 12px/1.45 var(--mono); -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
+}
+#stage { position: relative; height: 100%; overflow: hidden; background: var(--abyss); }
+#mount { position: absolute; inset: 0; display: grid; place-items: center; touch-action: none; cursor: crosshair; transform-origin: 50% 0; transition: transform 0.28s ease; }
+canvas { display: block; }
+.chrome { position: absolute; left: 0; right: 0; transition: opacity 0.25s; }
+#top {
+  top: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 6px 12px; padding: 10px 16px 22px; pointer-events: none;
+  background: linear-gradient(rgba(3, 6, 12, 0.9), rgba(3, 6, 12, 0));
+}
+#top > * { pointer-events: auto; }
+#top, #dock, #sheet, #hint, #b-show { zoom: var(--ui, 1); }   /* the Menu size option scales every control */
+body.ui-big .actions > button { letter-spacing: 0; font-size: 9px !important; padding-left: 0; padding-right: 0; }
+body.ui-big #tabs > button { font-size: 11px; padding-left: 0; padding-right: 0; }
+body.ui-big #hint, body.ui-big.with-stats #hint { top: 86px; }
+h1 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ember); }
+.stats { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 11px; margin: 0; padding: 0; list-style: none; color: var(--mute); font-variant-numeric: tabular-nums; }
+.stats[hidden] { display: none; }
+.stats b, .pill b { font-weight: 400; color: var(--foam); }
+button, .seg label {
+  font: inherit; color: var(--foam); background: rgba(7, 13, 23, 0.78); cursor: pointer;
+  border: 1px solid var(--line); border-radius: 0; padding: 6px 10px; min-height: 34px;
+}
+button, .seg label, input { touch-action: manipulation; }
+button:hover, .seg label:hover { border-color: var(--mute); }
+button:focus-visible, .seg input:focus-visible + label, input:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+button[aria-pressed="true"], button[aria-expanded="true"], button[aria-selected="true"], .seg input:checked + label { color: var(--ember); border-color: var(--ember); }
+button:disabled { opacity: 0.35; cursor: not-allowed; }
+.pill { border-radius: 0; min-height: 28px; padding: 3px 11px; font-size: 11px; color: var(--mute); font-variant-numeric: tabular-nums; }
+/* the dock is drawn like a text-mode table: one frame, plus signs on its corners, square cells that share their borders */
+#dock {
+  left: 8px; right: 8px; bottom: 8px; display: grid; gap: 0; padding: 0;
+  background: rgba(3, 6, 12, 0.94); border: 1px solid var(--mute);
+}
+#dock::before, #dock::after, .actions::before, .actions::after {
+  content: "+"; position: absolute; width: 1ch; line-height: 12px; text-align: center; color: var(--ember); background: var(--abyss); pointer-events: none;
+}
+#dock::before { left: -0.5ch; top: -7px; }
+#dock::after { right: -0.5ch; top: -7px; }
+.actions::before { left: -0.5ch; bottom: -7px; }
+.actions::after { right: -0.5ch; bottom: -7px; }
+#dock { grid-template-columns: minmax(0, 1fr); }
+#dock > * { padding: 6px; min-width: 0; }
+#dock > * + * { border-top: 1px dashed var(--line); }
+#dock button { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; background: transparent; }
+#dock button + button { margin-left: -1px; }
+#dock button:hover, #dock button:focus-visible { position: relative; }
+#dock button[aria-pressed="true"], #dock button[aria-expanded="true"] { position: relative; color: var(--abyss); background: var(--ember); border-color: var(--ember); }
+#dock .cta { position: relative; }
+.strip { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+#dock .strip { gap: 0; }
+.strip::-webkit-scrollbar { display: none; }
+.strip > button { flex: none; }
+.actions, #resets, #scenerow { display: flex; gap: 0; }
+#scenerow > .strip { flex: 1 1 0; }
+#dock .arrow { flex: none; width: 26px; padding: 0; color: var(--ember); letter-spacing: 0; }
+#dock .arrow:disabled { color: var(--mute); }
+#dock .arrow + .strip > button:first-child, #dock .strip + .arrow { margin-left: -1px; }
+.actions > button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding-top: 6px; padding-bottom: 5px; font-size: 10px !important; }
+.actions svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; }
+.actions svg .solid { fill: currentColor; stroke: none; }
+.actions > button, #resets > button { flex: 1 1 0; min-width: 0; padding-left: 2px; padding-right: 2px; }
+#resets > span { flex: none; align-self: center; padding: 0 8px 0 2px; color: var(--mute); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+#hint {
+  position: absolute; top: 54px; left: 50%; transform: translateX(-50%); margin: 0; max-width: calc(100% - 32px);
+  padding: 6px 12px; border-radius: 0; background: rgba(7, 13, 23, 0.9); border: 1px solid var(--mute);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; opacity: 0; transition: opacity 0.3s;
+}
+#hint.on { opacity: 1; }
+body.with-stats #hint { top: 78px; }
+#b-show { position: absolute; right: 8px; bottom: 8px; opacity: 0.7; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; border-color: var(--mute); }
+#b-show[hidden], #sheet[hidden] { display: none; }
+body.bare .chrome, body.bare #hint { opacity: 0; pointer-events: none; }
+body.bare #top > * { pointer-events: none; }
+body.sheet #dock { display: none; }
+#sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 40%; display: flex; flex-direction: column;
+  background: rgba(5, 9, 17, 0.8); border-top: 1px solid var(--mute); border-radius: 0;
+}
+.sheet-head { background: rgba(5, 9, 17, 0.9); display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+#tabs { flex: 1; gap: 2px; }
+#tabs > button { flex: 1 1 0; min-width: 0; padding: 6px 2px; background: transparent; border-color: transparent; }
+#b-close { flex: none; width: 40px; padding: 0; }
+#tabs > button[aria-selected="true"] { border-color: var(--ember); }
+#panel { overflow-y: auto; display: grid; gap: 10px; padding: 12px 16px 16px; font-size: 11px; }
+.row { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; }
+.lab { color: var(--mute); letter-spacing: 0.08em; text-transform: uppercase; }
+.lab output { display: block; color: var(--foam); text-transform: none; letter-spacing: 0; }
+.seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label { display: inline-flex; align-items: center; padding: 4px 9px; min-height: 30px; background: transparent; }
+.seg input:disabled + label { opacity: 0.35; cursor: not-allowed; text-decoration: line-through; }
+input[type="range"] { width: 100%; margin: 0; accent-color: var(--ember); min-height: 30px; }
+input[type="text"] {
+  width: 100%; font: inherit; color: var(--foam); background: rgba(3, 6, 12, 0.6);
+  border: 1px solid var(--line); border-radius: 0; padding: 6px 9px; min-height: 32px;
+  font-size: 16px;                                    /* below 16 px, iOS zooms the page when the field takes focus */
+}
+.inline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; color: var(--mute); min-width: 0; }
+.inline span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.cta { color: var(--ember); border-color: var(--ember); }
+.fine { margin: -4px 0 0; color: var(--mute); }
+.vh { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }   /* some phones will not open a picker for an input that is display: none */
+body.drop #mount { outline: 2px dashed var(--ember); outline-offset: -12px; }
+#note { margin: 2px 0 0; color: var(--mute); max-width: 72ch; }
+@media (pointer: coarse) {
+  button { min-height: 40px; }
+  .seg label, input[type="text"] { min-height: 36px; }
+  .pill { min-height: 30px; }
+}
+@media (min-width: 760px) {
+  #dock { left: 50%; right: auto; bottom: 16px; width: 580px; margin-left: -290px; }
+  #sheet { left: auto; right: 16px; bottom: 16px; width: 430px; height: auto; max-height: 82%; border: 1px solid var(--mute); border-radius: 0; }
+}
+@media (min-width: 1100px) {
+  body.sheet #dock { display: grid; left: 16px; margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .chrome, #hint, #mount { transition: none; } }
+</style>
+</head>
+<body>
+<main id="stage">
+  <div id="mount"></div>
+  <header id="top" class="chrome">
+    <h1>Glyph Reef</h1>
+    <button id="b-stats" class="pill" type="button" aria-expanded="false" aria-controls="stats"><b id="s-fps">0</b> fps &middot; <b id="s-glyphs">0</b> glyphs</button>
+    <ul id="stats" class="stats" hidden>
+      <li><b id="s-grid">0</b></li>
+      <li><span id="s-statl">tail</span> <b id="s-tail">0</b><span id="s-statu"> Hz</span></li>
+      <li>sim <b id="s-cpu">0</b> ms</li>
+      <li><b id="s-backend">starting</b></li>
+    </ul>
+  </header>
+  <p id="hint" role="status"></p>
+  <nav id="dock" class="chrome" aria-label="Controls">
+    <div id="studio" class="strip" role="group" aria-label="Studio picture" hidden>
+      <button id="b-upload" class="cta" type="button">Upload image</button>
+      <button id="b-demo" type="button" aria-pressed="false">Demo</button>
+      <button id="b-match" type="button">Match style</button>
+      <button id="b-sample" type="button">Next picture</button>
+      <button id="b-remove" type="button" hidden>Remove</button>
+    </div>
+    <div id="scenerow">
+      <button id="b-prev" class="arrow" type="button" aria-label="Scroll scenes left">&lt;</button>
+      <div id="scenes" class="strip" role="group" aria-label="Scene"></div>
+      <button id="b-next" class="arrow" type="button" aria-label="Scroll scenes right">&gt;</button>
+    </div>
+    <div id="resets" role="group" aria-label="Reset" hidden>
+      <span>Reset</span>
+      <button type="button" data-act="resetlook">Look</button>
+      <button type="button" data-act="resetscene">Scene</button>
+      <button type="button" data-act="reset">All</button>
+      <button id="b-undo" type="button" data-act="undo" disabled>Undo</button>
+    </div>
+    <div class="actions">
+      <button id="b-options" type="button" aria-expanded="false" aria-controls="sheet"></button>
+      <button id="b-pause" type="button" aria-pressed="false"></button>
+      <button id="b-remix" type="button"></button>
+      <button id="b-reset" type="button" aria-expanded="false" aria-controls="resets"></button>
+      <button id="b-copy" type="button"></button>
+      <button id="b-hide" type="button"></button>
+    </div>
+  </nav>
+  <button id="b-show" type="button" hidden>Show controls</button>
+  <input id="f-image" class="vh" type="file" accept="image/*" tabindex="-1" aria-hidden="true">
+  <section id="sheet" hidden aria-label="Options">
+    <div class="sheet-head">
+      <div id="tabs" class="strip" role="tablist" aria-label="Option groups"></div>
+      <button id="b-close" type="button" aria-label="Close options">&#10005;</button>
+    </div>
+    <form id="panel" role="tabpanel"></form>
+  </section>
+</main>
+<script id="core">
+/*__CORE__*/
+</script>
+<script>
+(function () {
+'use strict';
+const WASM_B64 = '/*__WASM__*/';
+const $ = id => document.getElementById(id);
+const mount = $('mount'), panel = $('panel');
+const STEP = 1 / 60;
+const DENS = { '0.25': 0.25, '0.5': 0.5, '1': 1, '2': 1.8, '3': 2.8 };   // more cells means smaller glyphs
+const UI_SIZE = { s: 0.9, m: 1, l: 1.15, xl: 1.25 };
+const UI_FONT = { mono: '"JetBrains Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace', sans: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', serif: 'Georgia, "Times New Roman", serif' };
+/* Colour grades: three hues picked by luminance (shadow, mid, highlight); brightness stays the scene's own. Natural keeps the scene's colours. */
+const LOOKS = {
+  natural: null,
+  phosphor: [[0.05, 0.78, 0.30], [0.30, 1.0, 0.45], [0.78, 1.0, 0.84]],
+  amber: [[0.92, 0.42, 0.08], [1.0, 0.69, 0.22], [1.0, 0.93, 0.70]],
+  ice: [[0.25, 0.55, 1.0], [0.55, 0.85, 1.0], [0.92, 0.98, 1.0]],
+  noir: [[0.70, 0.75, 0.86], [0.92, 0.94, 1.0], [1.0, 1.0, 1.0]],
+  thermal: [[0.28, 0.12, 1.0], [1.0, 0.18, 0.32], [1.0, 0.95, 0.45]],
+  vapor: [[0.48, 0.26, 1.0], [1.0, 0.30, 0.78], [0.45, 1.0, 1.0]],
+  sunset: [[0.78, 0.20, 0.85], [1.0, 0.42, 0.16], [1.0, 0.92, 0.62]],
+};
+const BACKS = {
+  abyss: [[0.022, 0.046, 0.082], [0.008, 0.013, 0.026]], black: [[0, 0, 0], [0, 0, 0]],
+  dusk: [[0.035, 0.025, 0.10], [0.17, 0.06, 0.09]], moss: [[0.012, 0.05, 0.045], [0.004, 0.014, 0.012]],
+};
+const FONTS = {
+  jet: ['JetBrains Mono', null], plex: ['IBM Plex Mono', 'IBM+Plex+Mono:wght@500;600'], space: ['Space Mono', 'Space+Mono:wght@400;700'],
+  vt: ['VT323', 'VT323', 400], courier: ['Courier Prime', 'Courier+Prime:wght@400;700'],
+};
+/* Glyph styles: every scene glyph is swapped for the one of nearest ink weight in the set. */
+const GLYPHSETS = { binary: '.10', ramp: '.:-=+*#%@', code: '.:;=<>(){}[]/\\|-_#&%@' };
+/* Each scene brings three options of its own (a, b, c), a name for the motion slider, a headline stat and a hint. */
+const SCENES = {
+  reef: { id: 0, label: 'Reef', a: ['Fish', [['1', '1'], ['2', '2'], ['3', '3']], '2'], b: ['Arms', [['0.6', 'Sparse'], ['1', 'Normal'], ['1.6', 'Dense']], '1'],
+    c: ['Colour', [['0', 'Clown'], ['1', 'Azure'], ['2', 'Rose'], ['3', 'Lime'], ['4', 'Mixed']], '0'],
+    motion: 'Current', stat: ['tail', ' Hz', 1], hint: 'Tap the water to drop food.', alt: 'banded reef fish weaving through the swaying arms of an anemone' },
+  jelly: { id: 1, label: 'Jellyfish', a: ['Jellies', [['1', '1'], ['3', '3'], ['5', '5']], '3'], b: ['Tentacles', [['0.6', 'Few'], ['1', 'Normal'], ['1.8', 'Many']], '1'],
+    c: ['Colour', [['0', 'Violet'], ['1', 'Rose'], ['2', 'Teal'], ['3', 'Amber']], '0'],
+    motion: 'Current', stat: ['pulse', ' Hz', 2], hint: 'Tap to call the big jellyfish over.', alt: 'jellyfish pulsing upward through dark water, trailing tentacles' },
+  tree: { id: 2, label: 'Tree', a: ['Lights', [['0', 'Off'], ['1', 'Warm'], ['2', 'Colour']], '2'], b: ['Snow', [['0.4', 'Light'], ['1', 'Steady'], ['2.4', 'Heavy']], '1'],
+    c: ['Foliage', [['0', 'Green'], ['1', 'Frost'], ['2', 'Gold'], ['3', 'Blossom']], '0'],
+    motion: 'Wind', stat: ['spin', '°/s', 0], hint: 'Tap either side to spin the tree.', alt: 'a decorated conifer turning slowly in falling snow' },
+  rain: { id: 3, label: 'Rain', a: ['Rain', [['0.4', 'Drizzle'], ['1', 'Steady'], ['2.4', 'Storm']], '1'], b: ['Wind', [['0', 'Calm'], ['1', 'Breeze'], ['2', 'Gale']], '1'],
+    c: ['Umbrella', [['0', 'Red'], ['1', 'Yellow'], ['2', 'Teal'], ['3', 'Violet']], '0'],
+    motion: 'Pace', stat: ['pace', ' /s', 1], hint: 'Tap the sky for lightning.', alt: 'a figure with an umbrella walking past street lamps in the rain' },
+  fire: { id: 4, label: 'Fire', a: ['Size', [['0.7', 'Small'], ['1', 'Camp'], ['1.5', 'Bonfire']], '1'], b: ['Sparks', [['0.4', 'Few'], ['1', 'Steady'], ['2.4', 'Many']], '1'],
+    c: ['Flame', [['0', 'Ember'], ['1', 'Blue'], ['2', 'Green'], ['3', 'Violet']], '0'],
+    motion: 'Wind', stat: ['heat', '%', 0], hint: 'Tap the fire to stoke it.', alt: 'a campfire burning over crossed logs inside a ring of stones, throwing sparks' },
+  galaxy: { id: 5, label: 'Galaxy', a: ['Arms', [['2', '2'], ['3', '3'], ['5', '5']], '2'], b: ['Stars', [['0.5', 'Sparse'], ['1', 'Normal'], ['2', 'Dense']], '1'],
+    c: ['Colour', [['0', 'Classic'], ['1', 'Ember'], ['2', 'Emerald'], ['3', 'Orchid']], '0'],
+    motion: 'Spin', stat: ['turn', '°/s', 1], hint: 'Tap anywhere to set off a supernova.', alt: 'a spiral galaxy of star points turning slowly, seen at a tilt' },
+  synth: { id: 6, label: 'Horizon', a: ['Sun', [['0', 'Stripes'], ['1', 'Ring'], ['2', 'Twin']], '0'], b: ['Terrain', [['0', 'Flat'], ['1', 'Hills'], ['2', 'Peaks']], '1'],
+    c: ['Palette', [['0', 'Sunset'], ['1', 'Neon'], ['2', 'Toxic'], ['3', 'Gold']], '0'],
+    motion: 'Speed', stat: ['speed', ' u/s', 1], hint: 'Tap for a burst of speed.', alt: 'a wireframe landscape rolling toward a striped sun on the horizon' },
+  sculpt: { id: 7, label: 'Sculpt', a: ['Form', [['0', 'Torus'], ['1', 'Links'], ['2', 'Gyroid'], ['3', 'Blob'], ['4', 'Cube']], '0'], b: ['Finish', [['0', 'Matte'], ['1', 'Gloss'], ['2', 'Bands']], '1'],
+    c: ['Material', [['0', 'Pearl'], ['1', 'Gold'], ['2', 'Jade'], ['3', 'Rose']], '0'],
+    motion: 'Spin', stat: ['spin', '°/s', 0], hint: 'Tap either side to spin it.', alt: 'a shaded three-dimensional form turning in space' },
+  studio: { id: 8, label: 'Studio', a: ['Motion', [['0', 'Still'], ['1', 'Drift'], ['2', 'Wave'], ['3', 'Glitch'], ['4', 'Rain']], '1'], b: ['Edges', [['0', 'Off'], ['1', 'Soft'], ['2', 'Bold']], '1'],
+    c: ['Colour', [['0', 'Photo'], ['1', 'Vivid'], ['2', 'Mono'], ['3', 'Poster'], ['4', 'Invert']], '0'],
+    motion: 'Motion', stat: ['ink', '%', 0], hint: 'Upload a picture, or tap to ripple.', alt: 'your picture redrawn in text characters' },
+};
+const SCENE_KEYS = ['studio', 'reef', 'jelly', 'tree', 'rain', 'fire', 'galaxy', 'synth', 'sculpt'];   // the order of the chips
+const TABS = [['scene', 'Scene'], ['motion', 'Motion'], ['glyph', 'Glyphs'], ['colour', 'Colour'], ['system', 'System']];
+function spec(all) {                                  // all: include the rows only the studio shows
+  const sc = SCENES[eff('scene')], st = all || eff('scene') === 'studio';
+  return [
+    { tab: 'scene', key: 'scene', label: 'Scene', opts: SCENE_KEYS.map(k => [k, SCENES[k].label]) },
+    st && { tab: 'scene', key: 'image', label: 'Picture', buttons: [['upload', 'Upload'], ['sample', 'Next'], ['remove', 'Remove']] },
+    st && { tab: 'scene', key: 'demo', label: 'Demo', opts: [['on', 'On'], ['off', 'Off']] },
+    st && { tab: 'scene', key: 'kept', note: 'Your picture stays in this browser. A small copy is kept here so it is still loaded next visit, and Remove deletes it.' },
+    { tab: 'scene', key: 'pa', label: sc.a[0], opts: sc.a[1] },
+    { tab: 'scene', key: 'pb', label: sc.b[0], opts: sc.b[1] },
+    { tab: 'scene', key: 'pc', label: sc.c[0], opts: sc.c[1] },
+    st && { tab: 'scene', key: 'live', label: '3D pictures', opts: [['on', 'Moving'], ['off', 'Still']] },
+    st && { tab: 'scene', key: 'glow3d', label: '3D glow', opts: [['on', 'Bloom'], ['off', 'Sharp']] },
+    st && { tab: 'scene', key: 'gpu3d', label: '3D glyphs', opts: [['on', 'GPU'], ['off', 'Core']] },
+    st && { tab: 'scene', key: 'match', label: 'Glyph fit', opts: [['shape', 'Exact'], ['table', 'Table'], ['live', 'RuVector'], ['tone', 'Tone']] },
+    st && { tab: 'scene', key: 'styles', label: 'Styles', buttons: [['stylematch', 'Match'], ['stylesave', 'Save'], ['styleforget', 'Forget']] },
+    st && { tab: 'scene', key: 'fit', label: 'Framing', opts: [['fit', 'Fit'], ['fill', 'Fill']] },
+    st && { tab: 'scene', key: 'exposure', label: 'Exposure', range: [-100, 100, 10], unit: '%' },
+    st && { tab: 'scene', key: 'contrast', label: 'Contrast', range: [40, 250, 10], unit: '%' },
+    { tab: 'scene', key: 'shuffle', label: 'Layout', buttons: [['shuffle', 'Shuffle']] },
+    { tab: 'motion', key: 'speed', label: 'Speed', range: [25, 200, 25], unit: '%' },
+    { tab: 'motion', key: 'current', label: sc.motion, range: [0, 200, 10], unit: '%' },
+    { tab: 'motion', key: 'trails', label: 'Trails', range: [0, 100, 5], unit: '%' },
+    { tab: 'motion', key: 'mirror', label: 'Mirror', opts: [['off', 'Off'], ['mirror', 'Mirror'], ['kaleido', 'Kaleido']] },
+    { tab: 'glyph', key: 'glyphs', label: 'Glyphs', opts: [['classic', 'Classic'], ['binary', 'Binary'], ['ramp', 'Ramp'], ['code', 'Code'], ['words', 'Words']] },
+    { tab: 'glyph', key: 'words', label: 'Words', text: 40 },
+    { tab: 'glyph', key: 'font', label: 'Font', opts: [['jet', 'JetBrains'], ['plex', 'Plex'], ['space', 'Space'], ['vt', 'VT323'], ['courier', 'Courier']] },
+    { tab: 'glyph', key: 'density', label: 'Glyph size', opts: [['0.25', 'Huge'], ['0.5', 'Large'], ['1', 'Medium'], ['2', 'Small'], ['3', 'Tiny']] },
+    { tab: 'colour', key: 'look', label: 'Look', opts: [['natural', 'Natural'], ['phosphor', 'Green'], ['amber', 'Amber'], ['ice', 'Ice'], ['noir', 'Noir'], ['thermal', 'Thermal'], ['vapor', 'Vapor'], ['sunset', 'Sunset']] },
+    { tab: 'colour', key: 'hue', label: 'Hue', range: [0, 345, 15], unit: '°' },
+    { tab: 'colour', key: 'cycle', label: 'Cycle', opts: [['off', 'Off'], ['slow', 'Slow'], ['fast', 'Fast']] },
+    { tab: 'colour', key: 'back', label: 'Backdrop', opts: [['abyss', 'Abyss'], ['black', 'Black'], ['dusk', 'Dusk'], ['moss', 'Moss']] },
+    { tab: 'colour', key: 'bloom', label: 'Bloom', range: [0, 100, 5], unit: '%' },
+    { tab: 'colour', key: 'crt', label: 'CRT', opts: [['off', 'Off'], ['on', 'On']] },
+    { tab: 'system', key: 'renderer', label: 'Renderer', opts: [['auto', 'Auto'], ['webgpu', 'WebGPU'], ['webgl', 'WebGL'], ['canvas', 'Canvas']] },
+    { tab: 'system', key: 'ui', label: 'Menu size', opts: [['s', 'Small'], ['m', 'Medium'], ['l', 'Large'], ['xl', 'Extra large']] },
+    { tab: 'system', key: 'uifont', label: 'Menu font', opts: [['mono', 'Mono'], ['sans', 'Sans'], ['serif', 'Serif']] },
+    st && { tab: 'system', key: 'bench', label: 'Glyph fit test', buttons: [['bench', 'Run']] },
+    { tab: 'system', key: 'engine', label: 'Sim', opts: [['wasm', 'WASM'], ['js', 'JavaScript']] },
+    { tab: 'system', key: 'fullscreen', label: 'Screen', buttons: [['fullscreen', 'Fullscreen']] },
+    { tab: 'system', key: 'export', label: 'Export', buttons: [['savepng', 'Save PNG'], ['savetxt', 'Save text'], ['copytxt', 'Copy text']] },
+    { tab: 'system', key: 'reset', label: 'Reset', buttons: [['resetlook', 'Look'], ['resetscene', 'Scene'], ['reset', 'Everything'], ['undo', 'Undo']] },
+    { tab: 'system', key: 'resetnote', note: 'Look puts colour, glyphs, trails and mirror back. Scene puts this scene\u2019s own options, speed and layout back. Everything does both for all scenes and returns to the Studio; an uploaded picture is kept. Undo takes back the last reset or remix.' },
+  ].filter(Boolean);
+}
+function defaults() {
+  const o = { v: 2, scene: 'studio', demo: 'on', renderer: 'auto', engine: 'wasm', density: '1', look: 'natural', crt: 'off', bloom: 60, current: 100, speed: 100,
+    glyphs: 'classic', words: 'GLYPH REEF', font: 'jet', ui: 'm', uifont: 'mono', trails: 0, mirror: 'off', hue: 0, cycle: 'off', back: 'abyss', seed: 7,
+    fit: 'fit', live: 'on', glow3d: 'on', gpu3d: 'on', match: 'shape', exposure: 0, contrast: 100, sample: 0, sa: {}, sb: {}, sc: {} };
+  for (const k in SCENES) { o.sa[k] = SCENES[k].a[2]; o.sb[k] = SCENES[k].b[2]; o.sc[k] = SCENES[k].c[2]; }
+  return o;
+}
+const opts = defaults();
+const avail = { webgpu: !!navigator.gpu, webgl: null, canvas: true, wasm: null };
+const reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+let canvas = null, ren = null, eng = null, engines = {}, ready = false, running = true, tab = 'scene';
+let cols = 0, rows = 0, cw = 8, ch = 14, fontCss = '', baseY = 0;
+
+/* ---------- simulation: one Rust core, run as WebAssembly where the viewer allows it and as JavaScript everywhere else ---------- */
+function coreEngine(ex, kind, label) {
+  let view = null, n = 0;
+  return {
+    kind, label,
+    create(c, r, aspect, o) {
+      if (o.image) {                                  // the studio's picture goes into the core's memory before the scene is built
+        const at = ex.image_alloc(o.image.w, o.image.h);
+        new Uint8Array(ex.memory.buffer, at, o.image.data.length).set(o.image.data);
+      }
+      ex.stage_init(o.scene, c, r, aspect, o.seed, o.a, o.b); ex.reef_set(0, o.current); ex.reef_set(1, o.accent); n = c * r * 4; view = null;
+    },
+    step(dt) { ex.reef_step(dt); }, render() { ex.reef_render(); },
+    get cells() {                                     // the view dies whenever the core's memory grows, so rebuild it on demand
+      if (!view || view.buffer !== ex.memory.buffer) view = new Uint8Array(ex.memory.buffer, ex.reef_cells(), n);
+      return view;
+    },
+    get glyphs() { return ex.reef_stat(5); }, get W() { return ex.reef_stat(0); },
+    get hz() { return ex.reef_stat(1); }, get arms() { return ex.reef_stat(3); }, get fish() { return ex.reef_stat(4); }, get t() { return ex.reef_stat(6); },
+    lure(x, y) { ex.reef_lure(x, y); }, setSurge(v) { ex.reef_set(0, v); }, setAccent(v) { ex.reef_set(1, v); }, set(k, v) { ex.reef_set(k, v); },
+    frame(img) { new Uint8Array(ex.memory.buffer, ex.image_alloc(img.w, img.h), img.data.length).set(img.data); ex.reef_set(5, 1); },
+    exact(vecs) { if (!ex.vecs_alloc) return false; if (vecs) new Float32Array(ex.memory.buffer, ex.vecs_alloc(), 570).set(vecs); ex.reef_set(7, vecs ? 1 : 0); return true; },
+    get probe() { const at = ex.reef_probe ? ex.reef_probe() : 0; return at ? new Uint8Array(ex.memory.buffer, at, n * 2) : null; },
+    shape(lut) { if (lut) new Uint8Array(ex.memory.buffer, ex.shape_alloc(), 4096).set(lut); ex.reef_set(4, lut ? 1 : 0); },
+  };
+}
+async function loadEngines() {
+  try {
+    const bytes = Uint8Array.from(atob(WASM_B64), c => c.charCodeAt(0));
+    const res = await WebAssembly.instantiate(bytes, {});
+    engines.wasm = coreEngine(res.instance.exports, 'wasm', 'WASM');
+    avail.wasm = true;
+  } catch (e) {                                       // some viewers forbid compiling WebAssembly; the JavaScript build below covers them
+    avail.wasm = false; avail.why = String((e && e.message) || e).slice(0, 90);
+  }
+}
+function pickEngine() {
+  if (opts.engine === 'wasm' && engines.wasm) return engines.wasm;
+  try {
+    // GlyphCore is the same Rust core translated to JavaScript at build time: same scenes, same frames, more processor time.
+    if (!engines.js) engines.js = coreEngine(GlyphCore(), 'js', 'JS');   // built on first use: most viewers never need it
+    return engines.js;
+  } catch (e) {
+    avail.js = false;
+    if (engines.wasm) return engines.wasm;
+    throw new Error('no simulation could start: ' + ((e && e.message) || e));
+  }
+}
+
+/* ---------- renderers: WebGPU, WebGL and Canvas 2D behind one interface ---------- */
+const WGSL_VS = `
+struct VO { @builtin(position) pos: vec4f, @location(0) uv: vec2f }
+@vertex fn vs(@builtin(vertex_index) i: u32) -> VO {
+  let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+  var o: VO;
+  o.pos = vec4f(p * 2.0 - 1.0, 0.0, 1.0);
+  o.uv = vec2f(p.x, 1.0 - p.y);
+  return o;
+}`;
+const WGSL_GLYPH = WGSL_VS + `
+struct U { cell: vec2f, grid: vec2f }
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var cells: texture_2d<f32>;
+@group(0) @binding(2) var atlas: texture_2d<f32>;
+@fragment fn fs(i: VO) -> @location(0) vec4f {
+  let px = vec2u(i.pos.xy);
+  let cs = vec2u(u.cell);
+  let ci = min(px / cs, vec2u(u.grid) - vec2u(1u));
+  let cf = px - (px / cs) * cs;
+  let d = textureLoad(cells, ci, 0);
+  let gi = u32(d.a * 255.0 + 0.5);
+  let cov = textureLoad(atlas, vec2u(gi % 16u, gi / 16u) * cs + cf, 0).r;
+  return vec4f(d.rgb * cov, 1.0);
+}`;
+const WGSL_BLUR = WGSL_VS + `
+struct B { dir: vec2f, pad: vec2f }
+@group(0) @binding(0) var<uniform> b: B;
+@group(0) @binding(1) var src: texture_2d<f32>;
+@group(0) @binding(2) var smp: sampler;
+@fragment fn fs_down(i: VO) -> @location(0) vec4f {
+  let o = b.dir;
+  return 0.25 * (textureSampleLevel(src, smp, i.uv + o, 0.0) + textureSampleLevel(src, smp, i.uv - o, 0.0)
+    + textureSampleLevel(src, smp, i.uv + vec2f(o.x, -o.y), 0.0) + textureSampleLevel(src, smp, i.uv + vec2f(-o.x, o.y), 0.0));
+}
+@fragment fn fs_blur(i: VO) -> @location(0) vec4f {
+  var c = textureSampleLevel(src, smp, i.uv, 0.0) * 0.227027;
+  c += (textureSampleLevel(src, smp, i.uv + b.dir * 1.3846154, 0.0) + textureSampleLevel(src, smp, i.uv - b.dir * 1.3846154, 0.0)) * 0.3162162;
+  c += (textureSampleLevel(src, smp, i.uv + b.dir * 3.2307692, 0.0) + textureSampleLevel(src, smp, i.uv - b.dir * 3.2307692, 0.0)) * 0.0702703;
+  return c;
+}`;
+const WGSL_COMP = WGSL_VS + `
+struct C { res: vec2f, time: f32, bloom: f32, g0: vec4f, g1: vec4f, g2: vec4f, h0: vec4f, h1: vec4f, h2: vec4f, bg0: vec4f, bg1: vec4f, crt: f32, period: f32, pad0: f32, pad1: f32 }
+@group(0) @binding(0) var<uniform> c: C;
+@group(0) @binding(1) var scene: texture_2d<f32>;
+@group(0) @binding(2) var glow: texture_2d<f32>;
+@group(0) @binding(3) var smp: sampler;
+const LUMA = vec3f(0.299, 0.587, 0.114);
+@fragment fn fs_comp(i: VO) -> @location(0) vec4f {
+  let uv = i.uv;
+  let off = (uv - vec2f(0.5)) * (0.004 * c.crt);
+  let s = vec3f(textureSampleLevel(scene, smp, uv + off, 0.0).r, textureSampleLevel(scene, smp, uv, 0.0).g, textureSampleLevel(scene, smp, uv - off, 0.0).b);
+  let g = textureSampleLevel(glow, smp, uv, 0.0).rgb;
+  var bg = mix(c.bg0.rgb, c.bg1.rgb, smoothstep(0.0, 0.9, uv.y));
+  bg *= 1.0 - 0.5 * smoothstep(0.25, 1.1, length((uv - vec2f(0.5, 0.42)) * vec2f(1.0, 1.2)));
+  bg = mix(bg, dot(bg, LUMA) * 1.3 * (c.g0.rgb + c.g1.rgb), c.g2.a * 0.85);
+  let fg = s + g * c.bloom;
+  let lum = min(pow(dot(fg, LUMA), 0.85) * 1.5, 1.0);
+  let lo = mix(c.g0.rgb, c.g1.rgb, clamp(lum * 2.0, 0.0, 1.0));
+  let ramp = mix(lo, c.g2.rgb, clamp(lum * 2.0 - 1.0, 0.0, 1.0)) * lum;
+  var col = bg + mix(fg, ramp, c.g2.a);
+  col = max(vec3f(dot(c.h0.rgb, col), dot(c.h1.rgb, col), dot(c.h2.rgb, col)), vec3f(0.0));
+  col *= 1.0 - c.crt * 0.42 * (0.5 + 0.5 * cos(i.pos.y * 6.2831853 / c.period));
+  let n = fract(sin(dot(i.pos.xy + vec2f(c.time * 61.0, c.time * 17.0), vec2f(12.9898, 78.233))) * 43758.5453);
+  col += vec3f((n - 0.5) * 0.035 * c.crt);
+  return vec4f(col, 1.0);
+}`;
+
+async function makeGPU(c, onLost) {
+  if (!navigator.gpu) throw new Error('WebGPU is not available');
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+  if (!adapter) throw new Error('no WebGPU adapter');
+  const dev = await adapter.requestDevice();
+  const gctx = c.getContext('webgpu');
+  if (!gctx) { dev.destroy(); throw new Error('no WebGPU canvas context'); }
+  const fmt = navigator.gpu.getPreferredCanvasFormat(), OFF = 'rgba8unorm';
+  gctx.configure({ device: dev, format: fmt, alphaMode: 'opaque' });
+  dev.pushErrorScope('validation');
+  const mod = code => dev.createShaderModule({ code });
+  const mG = mod(WGSL_GLYPH), mB = mod(WGSL_BLUR), mC = mod(WGSL_COMP);
+  const pipe = (module, entryPoint, format) => dev.createRenderPipelineAsync({
+    layout: 'auto', vertex: { module, entryPoint: 'vs' },
+    fragment: { module, entryPoint, targets: [{ format }] }, primitive: { topology: 'triangle-list' },
+  });
+  let pipes = null, fail = null;
+  try { pipes = await Promise.all([pipe(mG, 'fs', OFF), pipe(mB, 'fs_down', OFF), pipe(mB, 'fs_blur', OFF), pipe(mC, 'fs_comp', fmt)]); }
+  catch (e) { fail = e; }
+  const scopeErr = await dev.popErrorScope();
+  if (fail || scopeErr) { dev.destroy(); throw fail || new Error(scopeErr.message); }
+  const [pG, pD, pB, pC] = pipes;
+  const smp = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+  const ubuf = size => dev.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const uG = ubuf(16), uD = ubuf(16), uH1 = ubuf(16), uV1 = ubuf(16), uH2 = ubuf(16), uV2 = ubuf(16), uC = ubuf(160);
+  const TB = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC, CD = GPUTextureUsage.COPY_DST, RA = GPUTextureUsage.RENDER_ATTACHMENT;
+  const tex = (w, h, usage) => dev.createTexture({ size: [w, h], format: OFF, usage });
+  const bind = (p, res) => dev.createBindGroup({ layout: p.getBindGroupLayout(0), entries: res.map((resource, binding) => ({ binding, resource })) });
+  const put = (buf, arr) => dev.queue.writeBuffer(buf, 0, new Float32Array(arr));
+  const cbuf = new Float32Array(40), born = performance.now();
+  let g = null, T = {}, V = {}, BG = {}, dead = false, inFlight = 0, drawn = 0;
+  let look = lookState();
+  const ext = { tex: null, bg: null };
+  const run = (enc, view, p, bg) => {
+    const pass = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }] });
+    pass.setPipeline(p); pass.setBindGroup(0, bg); pass.draw(3); pass.end();
+  };
+  const drop = why => { if (dead) return; dead = true; console.warn('Glyph Reef: WebGPU stopped: ' + why); onLost(); };
+  dev.lost.then(info => { if (info.reason !== 'destroyed') drop(info.message || 'device lost'); });
+  dev.addEventListener('uncapturederror', e => drop(e.error && e.error.message));
+  return {
+    kind: 'webgpu', label: 'WebGPU', adapter, device: dev,
+    resize(ng) {
+      g = ng; ext.tex = null;
+      for (const k in T) T[k].destroy();
+      const W = c.width, H = c.height, bw = Math.max(1, Math.ceil(W / 4)), bh = Math.max(1, Math.ceil(H / 4));
+      T = { cells: tex(g.cols, g.rows, TB | CD), atlas: tex(g.atlas.width, g.atlas.height, TB | CD), scene: tex(W, H, TB | RA), a: tex(bw, bh, TB | RA), b: tex(bw, bh, TB | RA) };
+      V = {}; for (const k in T) V[k] = T[k].createView();
+      const img = g.atlas.getContext('2d').getImageData(0, 0, g.atlas.width, g.atlas.height);
+      dev.queue.writeTexture({ texture: T.atlas }, img.data, { bytesPerRow: g.atlas.width * 4 }, [g.atlas.width, g.atlas.height]);
+      put(uG, [g.cw, g.ch, g.cols, g.rows]); put(uD, [1 / W, 1 / H, 0, 0]);
+      put(uH1, [1 / bw, 0, 0, 0]); put(uV1, [0, 1 / bh, 0, 0]); put(uH2, [2.4 / bw, 0, 0, 0]); put(uV2, [0, 2.4 / bh, 0, 0]);
+      BG = {
+        g: bind(pG, [{ buffer: uG }, V.cells, V.atlas]), d: bind(pD, [{ buffer: uD }, V.scene, smp]),
+        h1: bind(pB, [{ buffer: uH1 }, V.a, smp]), v1: bind(pB, [{ buffer: uV1 }, V.b, smp]),
+        h2: bind(pB, [{ buffer: uH2 }, V.a, smp]), v2: bind(pB, [{ buffer: uV2 }, V.b, smp]),
+        c: bind(pC, [{ buffer: uC }, V.scene, V.a, smp]),
+      };
+    },
+    look(l) { look = l; },
+    draw(cells, gtex) {                               // gtex: a cell grid already on this device, drawn without a round trip through the CPU
+      if (dead || !g || inFlight >= 2) return;        // a GPU slower than the display must drop frames, not queue them
+      let bgG = BG.g;
+      if (gtex) { if (ext.tex !== gtex) { ext.tex = gtex; ext.bg = bind(pG, [{ buffer: uG }, gtex.createView(), V.atlas]); } bgG = ext.bg; }
+      else dev.queue.writeTexture({ texture: T.cells }, cells, { bytesPerRow: g.cols * 4 }, [g.cols, g.rows]);
+      cbuf[0] = c.width; cbuf[1] = c.height; cbuf[2] = ((performance.now() - born) / 1000) % 600; cbuf[3] = look.bloom * 2.0;
+      cbuf.set(look.g0, 4); cbuf.set(look.g1, 8); cbuf.set(look.g2, 12); cbuf[15] = look.gmix;
+      cbuf.set(look.hue.subarray(0, 3), 16); cbuf.set(look.hue.subarray(3, 6), 20); cbuf.set(look.hue.subarray(6, 9), 24);
+      cbuf.set(look.bg0, 28); cbuf.set(look.bg1, 32); cbuf[36] = look.crt; cbuf[37] = look.period;
+      dev.queue.writeBuffer(uC, 0, cbuf);
+      const enc = dev.createCommandEncoder();
+      run(enc, V.scene, pG, bgG);                     // glyphs at full resolution
+      if (look.bloom > 0) {                           // quarter-resolution bloom: downsample, then two separable blurs
+        run(enc, V.a, pD, BG.d); run(enc, V.b, pB, BG.h1); run(enc, V.a, pB, BG.v1); run(enc, V.b, pB, BG.h2); run(enc, V.a, pB, BG.v2);
+      }
+      run(enc, gctx.getCurrentTexture().createView(), pC, BG.c);
+      dev.queue.submit([enc.finish()]);
+      drawn++;
+      if (dev.queue.onSubmittedWorkDone) { inFlight++; const done = () => { inFlight--; }; dev.queue.onSubmittedWorkDone().then(done, done); }
+    },
+    get drawn() { return drawn; }, get busy() { return inFlight; },
+    idle() { return dev.queue.onSubmittedWorkDone ? dev.queue.onSubmittedWorkDone() : Promise.resolve(); },
+    async snapshot(which) {                           // test hook: read one pass back to the CPU
+      let texture = T[which], own = null;
+      if (which === 'final') {
+        own = texture = dev.createTexture({ size: [c.width, c.height], format: fmt, usage: RA | GPUTextureUsage.COPY_SRC });
+        const e0 = dev.createCommandEncoder(); run(e0, own.createView(), pC, BG.c); dev.queue.submit([e0.finish()]);
+      }
+      const w = texture.width, h = texture.height, bpr = Math.ceil(w * 4 / 256) * 256;
+      const buf = dev.createBuffer({ size: bpr * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const enc = dev.createCommandEncoder();
+      enc.copyTextureToBuffer({ texture }, { buffer: buf, bytesPerRow: bpr }, [w, h]);
+      dev.queue.submit([enc.finish()]);
+      await buf.mapAsync(GPUMapMode.READ);
+      const src = new Uint8Array(buf.getMappedRange()), data = new Uint8ClampedArray(w * h * 4);
+      for (let y = 0; y < h; y++) data.set(src.subarray(y * bpr, y * bpr + w * 4), y * w * 4);
+      if (which === 'final' && fmt === 'bgra8unorm') for (let i = 0; i < data.length; i += 4) { const t = data[i]; data[i] = data[i + 2]; data[i + 2] = t; }
+      buf.unmap(); buf.destroy(); if (own) own.destroy();
+      return { w, h, data };
+    },
+    destroy() { dead = true; for (const k in T) T[k].destroy(); T = {}; dev.destroy(); },
+  };
+}
+
+const GL_VS = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+const GL_FS = [
+  '#ifdef GL_FRAGMENT_PRECISION_HIGH', 'precision highp float;', '#else', 'precision mediump float;', '#endif',
+  'uniform sampler2D uCells,uGlow,uAtlas;uniform vec2 uRes,uCell,uGrid;uniform vec3 uG0,uG1,uG2,uH0,uH1,uH2,uBg0,uBg1;uniform float uGmix,uBloom,uCrt,uPeriod;',
+  'const vec3 LUMA=vec3(.299,.587,.114);',
+  'void main(){',
+  ' vec2 px=vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y);',
+  ' vec2 cell=px/uCell;vec2 ci=floor(cell);vec2 cf=cell-ci;',
+  ' vec4 d=texture2D(uCells,(ci+.5)/uGrid);',
+  ' float gi=floor(d.a*255.+.5);',
+  ' vec2 ac=vec2(mod(gi,16.),floor(gi/16.));',
+  ' float cov=texture2D(uAtlas,(ac+cf)/vec2(16.,6.)).r;',
+  ' vec2 uv=px/uRes;',
+  ' vec3 bg=mix(uBg0,uBg1,smoothstep(0.,.9,uv.y));',
+  ' bg*=1.-.5*smoothstep(.25,1.1,length((uv-vec2(.5,.42))*vec2(1.,1.2)));',
+  ' bg=mix(bg,dot(bg,LUMA)*1.3*(uG0+uG1),uGmix*.85);',
+  ' vec2 o=uCell.x*1.8/uRes;',
+  ' vec3 g=texture2D(uGlow,uv).rgb*.2;',
+  ' g+=(texture2D(uGlow,uv+vec2(o.x,0.)).rgb+texture2D(uGlow,uv-vec2(o.x,0.)).rgb+texture2D(uGlow,uv+vec2(0.,o.y)).rgb+texture2D(uGlow,uv-vec2(0.,o.y)).rgb)*.12;',
+  ' g+=(texture2D(uGlow,uv+o*.75).rgb+texture2D(uGlow,uv-o*.75).rgb+texture2D(uGlow,uv+vec2(o.x,-o.y)*.75).rgb+texture2D(uGlow,uv+vec2(-o.x,o.y)*.75).rgb)*.08;',
+  ' vec3 fg=g*uBloom+d.rgb*cov;',
+  ' float lum=min(pow(dot(fg,LUMA),.85)*1.5,1.);',
+  ' vec3 ramp=mix(mix(uG0,uG1,clamp(lum*2.,0.,1.)),uG2,clamp(lum*2.-1.,0.,1.))*lum;',
+  ' vec3 col=bg+mix(fg,ramp,uGmix);',
+  ' col=max(vec3(dot(uH0,col),dot(uH1,col),dot(uH2,col)),vec3(0.));',
+  ' col*=1.-uCrt*.42*(.5+.5*cos(px.y*6.2831853/uPeriod));',
+  ' gl_FragColor=vec4(col,1.);',
+  '}'].join('\n');
+
+function makeGL(c, onLost) {
+  const gl = c.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+  if (!gl) throw new Error('WebGL is not available');
+  const sh = (type, src) => {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'shader');
+    return s;
+  };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, GL_VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, GL_FS));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('link');
+  gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'p');
+  gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const uni = {};
+  ['uCells', 'uGlow', 'uAtlas', 'uRes', 'uCell', 'uGrid', 'uG0', 'uG1', 'uG2', 'uGmix', 'uH0', 'uH1', 'uH2', 'uBg0', 'uBg1', 'uBloom', 'uCrt', 'uPeriod'].forEach(n => { uni[n] = gl.getUniformLocation(prog, n); });
+  const mk = (unit, filter) => {
+    const t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  };
+  const tC = mk(0, gl.NEAREST), tG = mk(1, gl.LINEAR), tA = mk(2, gl.NEAREST);
+  gl.uniform1i(uni.uCells, 0); gl.uniform1i(uni.uGlow, 1); gl.uniform1i(uni.uAtlas, 2);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  let g = null, dead = false;
+  c.addEventListener('webglcontextlost', e => { e.preventDefault(); if (!dead) { dead = true; onLost(); } });
+  return {
+    kind: 'webgl', label: 'WebGL',
+    resize(ng) {
+      g = ng;
+      gl.viewport(0, 0, c.width, c.height);
+      gl.uniform2f(uni.uRes, c.width, c.height); gl.uniform2f(uni.uCell, g.cw, g.ch); gl.uniform2f(uni.uGrid, g.cols, g.rows);
+      const blank = new Uint8Array(g.cols * g.rows * 4);
+      [[gl.TEXTURE0, tC], [gl.TEXTURE1, tG]].forEach(p => {
+        gl.activeTexture(p[0]); gl.bindTexture(gl.TEXTURE_2D, p[1]);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, g.cols, g.rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, blank);
+      });
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tA);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, g.atlas);
+    },
+    look(l) {
+      gl.uniform3fv(uni.uG0, l.g0); gl.uniform3fv(uni.uG1, l.g1); gl.uniform3fv(uni.uG2, l.g2); gl.uniform1f(uni.uGmix, l.gmix);
+      gl.uniform3fv(uni.uH0, l.hue.subarray(0, 3)); gl.uniform3fv(uni.uH1, l.hue.subarray(3, 6)); gl.uniform3fv(uni.uH2, l.hue.subarray(6, 9));
+      gl.uniform3fv(uni.uBg0, l.bg0); gl.uniform3fv(uni.uBg1, l.bg1);
+      gl.uniform1f(uni.uBloom, l.bloom * 0.43); gl.uniform1f(uni.uCrt, l.crt); gl.uniform1f(uni.uPeriod, l.period);
+    },
+    draw(cells) {
+      if (dead || !g) return;
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tC);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, g.cols, g.rows, gl.RGBA, gl.UNSIGNED_BYTE, cells);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tG);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, g.cols, g.rows, gl.RGBA, gl.UNSIGNED_BYTE, cells);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    },
+    destroy() { dead = true; const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); },
+  };
+}
+
+function grade(l, r, g, b) {                 // the same grade the shaders apply, for the Canvas path
+  let R = r / 255, G = g / 255, B = b / 255;
+  if (l.gmix) {
+    const lum = Math.min(Math.pow(0.299 * R + 0.587 * G + 0.114 * B, 0.85) * 1.5, 1), t1 = Math.min(lum * 2, 1), t2 = Math.max(lum * 2 - 1, 0), k = lum;
+    R = ((l.g0[0] + (l.g1[0] - l.g0[0]) * t1) * (1 - t2) + l.g2[0] * t2) * k;
+    G = ((l.g0[1] + (l.g1[1] - l.g0[1]) * t1) * (1 - t2) + l.g2[1] * t2) * k;
+    B = ((l.g0[2] + (l.g1[2] - l.g0[2]) * t1) * (1 - t2) + l.g2[2] * t2) * k;
+  }
+  const h = l.hue, c = v => Math.max(0, Math.min(255, Math.round(v * 255)));
+  return 'rgb(' + c(h[0] * R + h[1] * G + h[2] * B) + ',' + c(h[3] * R + h[4] * G + h[5] * B) + ',' + c(h[6] * R + h[7] * G + h[8] * B) + ')';
+}
+function makeCanvas(c) {
+  const ctx = c.getContext('2d');
+  if (!ctx) throw new Error('no 2D context');
+  let g = null, look = lookState();
+  return {
+    kind: 'canvas', label: 'Canvas',
+    resize(ng) { g = ng; },
+    look(l) { look = l; },
+    draw(cells) {
+      if (!g) return;
+      const grad = ctx.createLinearGradient(0, 0, 0, c.height);
+      grad.addColorStop(0, grade(look, look.bg0[0] * 255 * 0.8, look.bg0[1] * 255 * 0.8, look.bg0[2] * 255 * 0.8));
+      grad.addColorStop(1, grade(look, look.bg1[0] * 255 * 0.8, look.bg1[1] * 255 * 0.8, look.bg1[2] * 255 * 0.8));
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.font = g.fontCss; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      let last = -1;
+      for (let j = 0, o = 0; j < g.rows; j++) {
+        for (let i = 0; i < g.cols; i++, o += 4) {
+          const gi = cells[o + 3];
+          if (!gi) continue;
+          const key = (cells[o] << 16) | (cells[o + 1] << 8) | cells[o + 2];
+          if (key !== last) { ctx.fillStyle = grade(look, cells[o], cells[o + 1], cells[o + 2]); last = key; }
+          ctx.fillText(String.fromCharCode(32 + gi), i * g.cw + g.cw / 2, j * g.ch + g.baseY);
+        }
+      }
+    },
+    destroy() {},
+  };
+}
+const MAKE = { webgpu: makeGPU, webgl: makeGL, canvas: makeCanvas };
+
+/* A lost GPU context is usually temporary (a backgrounded tab, a driver reset), so rebuild the same
+   renderer a couple of times before giving up on it, and wait until the page is visible again. */
+const losses = {};
+function recover(kind) {
+  losses[kind] = (losses[kind] || 0) + 1;
+  if (losses[kind] >= 3) avail[kind] = false;
+  const go = () => queue(async () => { await applyRenderer(); rebuild(); syncUI(); });
+  if (!document.hidden) { go(); return; }
+  document.addEventListener('visibilitychange', function back() {
+    if (!document.hidden) { document.removeEventListener('visibilitychange', back); go(); }
+  });
+}
+async function applyRenderer() {
+  const again = !!live.asked; liveReset();            // three.js may be drawing on this renderer's device
+  if (ren) { ren.destroy(); ren = null; }
+  const want = opts.renderer;
+  const chain = (want === 'auto' ? ['webgpu', 'webgl', 'canvas'] : [want, 'webgl', 'canvas']).filter((k, i, a) => a.indexOf(k) === i);
+  for (const kind of chain) {
+    if (avail[kind] === false) continue;
+    const c = document.createElement('canvas');     // a canvas is tied to its first context type, so each attempt gets a fresh one
+    c.id = 'view'; c.setAttribute('role', 'img');
+    c.setAttribute('aria-label', 'Live ASCII animation: ' + SCENES[eff('scene')].alt);
+    try {
+      ren = await MAKE[kind](c, () => recover(kind));
+      avail[kind] = true; canvas = c; mount.replaceChildren(c);
+      if (again) loadThree().then(() => queue(() => { if (eff('scene') === 'studio') rebuild(); syncUI(); }));
+      return;
+    } catch (e) { avail[kind] = false; console.warn('Glyph Reef: ' + kind + ' renderer unavailable: ' + (e && e.message)); }
+  }
+}
+
+
+/* ---------- layout, glyph atlas, world ---------- */
+function fontStack() { return '"' + FONTS[opts.font][0] + '", "JetBrains Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace'; }
+function loadFont(key) {                              // fetch a font on first use; the atlas falls back until it lands
+  const f = FONTS[key];
+  const ask = () => (document.fonts && document.fonts.load ? document.fonts.load((f[2] || 600) + ' 16px "' + f[0] + '"').catch(() => {}) : Promise.resolve());
+  if (!f[1] || $('font-' + key)) return ask();
+  return new Promise(done => {
+    const l = document.createElement('link');
+    l.id = 'font-' + key; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=' + f[1] + '&display=swap';
+    l.onload = () => ask().then(done, done); l.onerror = done; setTimeout(done, 5000);
+    document.head.appendChild(l);
+  });
+}
+function layout() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const wd = Math.max(120, Math.round(mount.clientWidth * dpr)), hd = Math.max(120, Math.round(mount.clientHeight * dpr));
+  const budget = (ren.kind === 'canvas' ? 8000 : 22000) * DENS[eff('density')];
+  cw = Math.max(dpr >= 2 ? 5 : 6, Math.round(Math.sqrt(wd * hd / (budget * 1.8))));
+  ch = Math.round(cw * 1.8);
+  cols = Math.max(24, Math.floor(wd / cw)); rows = Math.max(16, Math.floor(hd / ch));
+  canvas.width = cols * cw; canvas.height = rows * ch;
+  canvas.style.width = (cols * cw / dpr) + 'px'; canvas.style.height = (rows * ch / dpr) + 'px';
+}
+function buildAtlas() {
+  const ac = document.createElement('canvas');
+  ac.width = 16 * cw; ac.height = 6 * ch;
+  const a = ac.getContext('2d', { willReadFrequently: true });
+  a.fillStyle = '#000'; a.fillRect(0, 0, ac.width, ac.height);
+  const weight = FONTS[opts.font][2] || (cw < 11 ? 600 : 500), stack = fontStack();   // a face with one weight keeps it: faux bold clogs small cells
+  a.font = weight + ' 100px ' + stack;
+  const adv = a.measureText('M').width / 100 || 0.6;
+  const fs = Math.min(cw / adv * 1.04, ch * 0.95);
+  fontCss = weight + ' ' + fs.toFixed(2) + 'px ' + stack;
+  a.font = fontCss; a.textAlign = 'center'; a.textBaseline = 'alphabetic'; a.fillStyle = '#fff';
+  const m = a.measureText('Hg');
+  const asc = m.actualBoundingBoxAscent || fs * 0.72, desc = m.actualBoundingBoxDescent || fs * 0.2;
+  baseY = Math.round((ch + asc - desc) / 2);
+  for (let i = 1; i < 95; i++) {
+    const gx = (i % 16) * cw, gy = Math.floor(i / 16) * ch;
+    a.save(); a.beginPath(); a.rect(gx, gy, cw, ch); a.clip();
+    a.fillText(String.fromCharCode(32 + i), gx + cw / 2, gy + baseY);
+    a.restore();
+  }
+  measureInk(a, ac.width);
+  return ac;
+}
+function hueMatrix(deg) {
+  const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return new Float32Array([
+    0.299 + 0.701 * c + 0.168 * s, 0.587 - 0.587 * c + 0.330 * s, 0.114 - 0.114 * c - 0.497 * s,
+    0.299 - 0.299 * c - 0.328 * s, 0.587 + 0.413 * c + 0.035 * s, 0.114 - 0.114 * c + 0.292 * s,
+    0.299 - 0.300 * c + 1.250 * s, 0.587 - 0.588 * c - 1.050 * s, 0.114 + 0.886 * c - 0.203 * s]);
+}
+const BLACK = [0, 0, 0], WHITE = [1, 1, 1];
+function lookState() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3), L = LOOKS[opts.look], B = BACKS[opts.back] || BACKS.abyss;
+  const rate = opts.cycle === 'slow' ? 12 : opts.cycle === 'fast' ? 60 : 0;
+  return {
+    g0: L ? L[0] : BLACK, g1: L ? L[1] : BLACK, g2: L ? L[2] : WHITE, gmix: L ? 1 : 0,
+    hue: hueMatrix((opts.hue + rate * performance.now() / 1000) % 360), bg0: B[0], bg1: B[1],
+    bloom: opts.bloom / 100, crt: eff('crt') === 'on' ? 1 : 0, period: Math.max(2, Math.round(dpr * 1.4)),
+  };
+}
+function eff(key) {
+  if (key === 'scene') return SCENES[opts.scene] ? opts.scene : 'reef';
+  if (key === 'pa') return opts.sa[eff('scene')];
+  if (key === 'pb') return opts.sb[eff('scene')];
+  if (key === 'pc') return opts.sc[eff('scene')];
+  const v = opts[key];
+  if (key === 'renderer') return avail[v] === false ? 'auto' : v;
+  if (key === 'engine') return v === 'wasm' && !engines.wasm ? 'js' : v;
+  if (key === 'density') return v === '3' && ren && ren.kind === 'canvas' ? '2' : v;
+  if (key === 'crt') return ren && ren.kind === 'canvas' ? 'off' : v;
+  return v;
+}
+function grid() { return { cols, rows, cw, ch, atlas: buildAtlas(), fontCss, baseY }; }
+function rebuild() {
+  eng = pickEngine();
+  layout();
+  const g = grid(), sc = SCENES[eff('scene')];
+  const o = { scene: sc.id, a: +eff('pa'), b: +eff('pb'), accent: +eff('pc'), current: opts.current / 100, seed: opts.seed };
+  if (sc === SCENES.studio) o.image = studioPixels(cols, rows);
+  eng.create(cols, rows, (cols * cw) / (rows * ch), o);
+  if (sc === SCENES.studio) studioLevels();
+  ren.resize(g); ren.look(lookState());
+  FX.prev = null;
+  $('s-grid').textContent = cols + '×' + rows;
+  $('s-statl').textContent = sc.stat[0]; $('s-statu').textContent = sc.stat[1];
+  $('s-backend').textContent = ren.label + ' + ' + eng.label;
+  canvas.setAttribute('aria-label', 'Live ASCII animation: ' + sc.alt);
+  if (sc !== SCENES.studio) studio.src = null;         // the sample canvas is only worth keeping while it is on show
+  refresh(); hud();
+}
+function refreshAtlas() { ren.resize(grid()); ren.look(lookState()); applyShape(); refresh(); }
+
+/* ---------- glyph effects, applied to each finished frame before it reaches the renderer ---------- */
+const FX = { out: null, prev: null, last: null, ink: new Float32Array(96), heavy: new Uint8Array(96), lut: new Uint8Array(96), words: [39], mh: new Uint8Array(96), mv: new Uint8Array(96) };
+(function () {
+  for (let i = 0; i < 96; i++) { FX.mh[i] = i; FX.mv[i] = i; FX.lut[i] = i; }
+  const swap = (t, pairs) => { for (let k = 0; k < pairs.length; k += 2) { const a = pairs.charCodeAt(k) - 32, b = pairs.charCodeAt(k + 1) - 32; t[a] = b; t[b] = a; } };
+  swap(FX.mh, '/\\()[]{}<>bdpq');                       // glyphs that have a left-right twin
+  swap(FX.mv, '/\\^v\'.",MWunpbqd');                    // and a top-bottom twin
+})();
+function measureInk(a, width) {                         // ink weight of each glyph in the current font
+  shape.vecs.fill(0);
+  const px = a.getImageData(0, 0, width, 6 * ch).data;
+  let top = 1;
+  for (let g = 1; g < 95; g++) {
+    const gx = (g % 16) * cw, gy = Math.floor(g / 16) * ch;
+    let s = 0;
+    for (let y = 0; y < ch; y++) {
+      const part = Math.min(2, Math.floor(y * 3 / ch)) * 2;
+      for (let x = 0, o = ((gy + y) * width + gx) * 4; x < cw; x++, o += 4) { s += px[o]; shape.vecs[g * 6 + part + (x * 2 >= cw ? 1 : 0)] += px[o]; }
+    }
+    FX.ink[g] = s; if (s > top) top = s;
+  }
+  for (let g = 1; g < 95; g++) { FX.ink[g] /= top; FX.heavy[g] = FX.ink[g] > 0.3 ? 1 : 0; }
+  let peak = 1;                                         // scale the six-part ink vectors so the fullest part of the fullest glyph is 1
+  for (let i = 6; i < 95 * 6; i++) if (shape.vecs[i] > peak) peak = shape.vecs[i];
+  for (let i = 0; i < 95 * 6; i++) shape.vecs[i] /= peak;
+  shape.table = null; shape.stamp++;
+  buildLut();
+}
+function cleanWords(s) { return String(s || '').replace(/[^\x21-\x7e]/g, '').slice(0, 40); }
+function buildLut() {
+  const w = cleanWords(opts.words) || 'GLYPH';
+  FX.words = Array.from(w, c => c.charCodeAt(0) - 32);
+  const set = GLYPHSETS[opts.glyphs];
+  if (!set) return;
+  const codes = Array.from(set, c => c.charCodeAt(0) - 32);
+  for (let g = 1; g < 95; g++) {
+    if (codes.indexOf(g) >= 0) { FX.lut[g] = g; continue; }   // a glyph the set already has keeps its shape
+    let best = codes[0], bd = 9;
+    for (const c of codes) { const d = Math.abs(FX.ink[c] - FX.ink[g]); if (d < bd) { bd = d; best = c; } }
+    FX.lut[g] = best;
+  }
+}
+function post(src) {
+  const style = opts.glyphs, n = src.length;
+  if (style === 'classic' && !opts.trails && opts.mirror === 'off') { FX.prev = null; return src; }
+  if (!FX.out || FX.out.length !== n) FX.out = new Uint8Array(n);
+  const out = FX.out;
+  out.set(src);
+  if (opts.mirror !== 'off') {
+    const half = cols >> 1, mh = FX.mh, mv = FX.mv;
+    for (let j = 0; j < rows; j++) {
+      const r0 = j * cols * 4;
+      for (let i = 0; i < half; i++) {
+        const s = r0 + i * 4, d = r0 + (cols - 1 - i) * 4;
+        out[d] = out[s]; out[d + 1] = out[s + 1]; out[d + 2] = out[s + 2]; out[d + 3] = mh[out[s + 3]];
+      }
+    }
+    if (opts.mirror === 'kaleido') {
+      for (let j = 0, hr = rows >> 1; j < hr; j++) {
+        const s0 = j * cols * 4, d0 = (rows - 1 - j) * cols * 4;
+        for (let i = 0; i < cols * 4; i += 4) {
+          out[d0 + i] = out[s0 + i]; out[d0 + i + 1] = out[s0 + i + 1]; out[d0 + i + 2] = out[s0 + i + 2]; out[d0 + i + 3] = mv[out[s0 + i + 3]];
+        }
+      }
+    }
+  }
+  if (style === 'words') {                              // heavy glyphs spell the text in reading order; light ones stay as texture
+    const txt = FX.words, len = txt.length, heavy = FX.heavy;
+    for (let o = 3, k = 0; o < n; o += 4, k++) if (heavy[out[o]]) out[o] = txt[k % len];
+  } else if (style !== 'classic') {
+    const lut = FX.lut;
+    for (let o = 3; o < n; o += 4) out[o] = lut[out[o]];
+  }
+  if (opts.trails) {                                    // empty cells keep a fading echo of what was last there
+    if (!FX.prev || FX.prev.length !== n) FX.prev = new Uint8Array(n);
+    const prev = FX.prev, keep = 0.78 + 0.19 * opts.trails / 100;
+    for (let o = 0; o < n; o += 4) {
+      if (out[o + 3] || !prev[o + 3]) continue;
+      const r = prev[o] * keep, g = prev[o + 1] * keep, b = prev[o + 2] * keep, m = r > g ? (r > b ? r : b) : (g > b ? g : b);
+      if (m < 16) continue;
+      out[o] = r; out[o + 1] = g; out[o + 2] = b; out[o + 3] = m < 44 ? 14 : m < 80 ? 26 : prev[o + 3];
+    }
+    prev.set(out);
+  } else FX.prev = null;
+  return out;
+}
+function present() { FX.last = post(eng.cells); ren.draw(FX.last); }
+function coreRender() { eng.render(); if (opts.match === 'live' && eff('scene') === 'studio') liveMatch(); }
+function refresh() { coreRender(); present(); }
+function text() {
+  const c = FX.last || eng.cells, out = [];
+  for (let j = 0; j < rows; j++) {
+    let s = '';
+    for (let i = 0; i < cols; i++) s += String.fromCharCode(32 + c[(j * cols + i) * 4 + 3]);
+    out.push(s.replace(/\s+$/, ''));
+  }
+  return out.join('\n');
+}
+
+/* ---------- studio: the picture the Studio scene draws from, and files out ---------- */
+function rng32(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function drawStars(x, W, H, n, top, r) {
+  for (let i = 0; i < n; i++) { const s = 3 + r() * 4; x.fillStyle = 'rgba(210,225,255,' + (0.35 + 0.65 * r()).toFixed(2) + ')'; x.fillRect(r() * W, r() * H * top, s, s); }
+}
+/* Eight cyberpunk pictures in one palette, drawn to fit whatever shape the screen is. */
+const NEON = { c: '#22e3ff', m: '#ff2fb4', y: '#ffe14a', v: '#8a5cff', k: '#03020a' };
+function neonLine(x, col, w) { x.strokeStyle = col; x.lineWidth = w; x.lineCap = 'round'; x.lineJoin = 'round'; }
+function rainOver(x, W, H, r, n) { neonLine(x, 'rgba(150,200,255,0.5)', 2); for (let i = 0; i < n; i++) { const px = r() * W * 1.2, py = r() * H, l = H * (0.02 + r() * 0.03); x.beginPath(); x.moveTo(px, py); x.lineTo(px - l * 0.35, py + l); x.stroke(); } }
+function skyline(x, W, hz, H, r, scale, fill, edge, lit) {
+  let bx = -W * 0.03;
+  while (bx < W) {
+    const bw = W * (0.07 + r() * 0.1), bh = H * (0.08 + r() * 0.3) * scale;
+    x.fillStyle = fill; x.fillRect(bx, hz - bh, bw - 3, bh);
+    if (edge) { neonLine(x, edge[Math.floor(r() * edge.length)], 3); x.strokeRect(bx + 1.5, hz - bh + 1.5, bw - 6, bh); }
+    if (lit) { x.fillStyle = lit[Math.floor(r() * lit.length)]; for (let wy = 10; wy < bh - 6; wy += 15) for (let wx = 7; wx < bw - 12; wx += 12) if (r() < 0.5) x.fillRect(bx + wx, hz - wy - 7, 6, 7); }
+    if (r() < 0.4) { neonLine(x, edge ? edge[0] : NEON.m, 3); x.beginPath(); x.moveTo(bx + bw * 0.5, hz - bh); x.lineTo(bx + bw * 0.5, hz - bh - H * 0.05 * r()); x.stroke(); }
+    bx += bw;
+  }
+}
+function drawCity(x, W, H) {
+  const r = rng32(41), hz = H * 0.64;
+  x.fillStyle = NEON.k; x.fillRect(0, 0, W, H);
+  const sr = Math.min(W * 0.36, H * 0.2), g = x.createLinearGradient(0, hz - sr * 1.7, 0, hz); g.addColorStop(0, NEON.y); g.addColorStop(1, NEON.m);
+  x.fillStyle = g; x.beginPath(); x.arc(W * 0.5, hz - sr * 0.7, sr, 0, 7); x.fill();
+  x.fillStyle = NEON.k; for (let k = 0; k < 6; k++) x.fillRect(0, hz - sr * (0.95 - k * 0.2), W, sr * (0.03 + k * 0.022));
+  skyline(x, W, hz, H, rng32(9), 0.75, '#12092e', null, ['#5a3ea8']);
+  skyline(x, W, hz, H, rng32(77), 1.15, '#07071a', [NEON.c, NEON.m, NEON.y, NEON.v], [NEON.c, NEON.m, NEON.y]);
+  for (let k = 0; k < 5; k++) { const y = H * (0.1 + r() * 0.3), px = r() * W; neonLine(x, k % 2 ? NEON.c : NEON.y, 3); x.beginPath(); x.moveTo(px, y); x.lineTo(px + W * 0.16, y - H * 0.012); x.stroke(); x.fillStyle = '#fff'; x.fillRect(px + W * 0.16, y - H * 0.012 - 3, 7, 6); }
+  x.fillStyle = NEON.m; x.fillRect(0, hz - 2, W, 5);
+  for (let y = hz + 10; y < H; y += 13) { const k = (y - hz) / (H - hz); x.fillStyle = 'rgba(' + (k < 0.5 ? '34,227,255' : '255,47,180') + ',' + (0.55 - k * 0.4).toFixed(2) + ')'; for (let i = 0; i < 9; i++) x.fillRect(r() * W, y, W * (0.04 + r() * 0.16), 4); }
+}
+function drawVisor(x, W, H) {                         // a helmeted figure, face hidden behind one band of light
+  const r = rng32(8), cx = W * 0.5, cy = H * 0.4, R = Math.min(W * 0.34, H * 0.2);
+  x.fillStyle = NEON.k; x.fillRect(0, 0, W, H);
+  for (let i = 0; i < 14; i++) { const px = r() * W, h = H * (0.15 + r() * 0.5); x.fillStyle = ['rgba(34,227,255,0.3)', 'rgba(255,47,180,0.3)', 'rgba(138,92,255,0.3)'][i % 3]; x.fillRect(px, H * 0.05 + r() * H * 0.2, W * 0.012, h); }
+  x.fillStyle = '#0a0c1a';                             // shoulders and neck
+  x.beginPath(); x.moveTo(cx - R * 2.1, H); x.quadraticCurveTo(cx - R * 1.9, cy + R * 1.75, cx - R * 0.5, cy + R * 1.5); x.lineTo(cx + R * 0.5, cy + R * 1.5); x.quadraticCurveTo(cx + R * 1.9, cy + R * 1.75, cx + R * 2.1, H); x.fill();
+  neonLine(x, NEON.c, 5); x.beginPath(); x.moveTo(cx - R * 2.1, H); x.quadraticCurveTo(cx - R * 1.9, cy + R * 1.75, cx - R * 0.5, cy + R * 1.5); x.stroke();
+  neonLine(x, NEON.m, 5); x.beginPath(); x.moveTo(cx + R * 2.1, H); x.quadraticCurveTo(cx + R * 1.9, cy + R * 1.75, cx + R * 0.5, cy + R * 1.5); x.stroke();
+  neonLine(x, NEON.v, 3); for (let k = 1; k < 5; k++) { x.beginPath(); x.moveTo(cx - R * 0.45 * k, cy + R * (1.75 + k * 0.12)); x.lineTo(cx, cy + R * (2.1 + k * 0.2)); x.lineTo(cx + R * 0.45 * k, cy + R * (1.75 + k * 0.12)); x.stroke(); }
+  const head = () => { x.beginPath(); x.moveTo(cx - R, cy - R * 0.1); x.bezierCurveTo(cx - R * 1.05, cy - R * 1.45, cx + R * 1.05, cy - R * 1.45, cx + R, cy - R * 0.1); x.bezierCurveTo(cx + R * 0.98, cy + R * 0.9, cx + R * 0.45, cy + R * 1.5, cx, cy + R * 1.55); x.bezierCurveTo(cx - R * 0.45, cy + R * 1.5, cx - R * 0.98, cy + R * 0.9, cx - R, cy - R * 0.1); };
+  x.fillStyle = '#0d1022'; head(); x.fill();
+  x.save(); head(); x.clip();
+  neonLine(x, NEON.c, 6); x.beginPath(); x.arc(cx + R * 0.25, cy, R * 1.22, 2.2, 4.1); x.stroke();   // rim light, cool on one side and hot on the other
+  neonLine(x, NEON.m, 6); x.beginPath(); x.arc(cx - R * 0.25, cy, R * 1.22, -0.95, 0.95); x.stroke();
+  neonLine(x, 'rgba(138,92,255,0.8)', 3); for (let k = 0; k < 4; k++) { x.beginPath(); x.moveTo(cx - R * (0.5 - k * 0.33), cy - R * 1.3); x.lineTo(cx - R * (0.4 - k * 0.27), cy - R * 0.45); x.stroke(); }
+  x.restore();
+  const vg = x.createLinearGradient(cx - R, 0, cx + R, 0); vg.addColorStop(0, NEON.c); vg.addColorStop(0.5, '#ffffff'); vg.addColorStop(1, NEON.m);
+  x.fillStyle = vg; x.beginPath(); x.moveTo(cx - R * 0.95, cy - R * 0.22); x.quadraticCurveTo(cx, cy - R * 0.42, cx + R * 0.95, cy - R * 0.22); x.lineTo(cx + R * 0.8, cy + R * 0.22); x.quadraticCurveTo(cx, cy + R * 0.02, cx - R * 0.8, cy + R * 0.22); x.fill();
+  x.fillStyle = NEON.k; for (let k = 0; k < 4; k++) x.fillRect(cx - R, cy - R * 0.2 + k * R * 0.11, R * 2, R * 0.03);
+  neonLine(x, NEON.y, 4); x.beginPath(); x.moveTo(cx - R * 0.3, cy + R * 0.85); x.lineTo(cx + R * 0.3, cy + R * 0.85); x.moveTo(cx - R * 0.18, cy + R * 1.05); x.lineTo(cx + R * 0.18, cy + R * 1.05); x.stroke();
+  for (const s of [-1, 1]) { x.fillStyle = '#141833'; x.beginPath(); x.arc(cx + s * R * 1.02, cy + R * 0.1, R * 0.2, 0, 7); x.fill(); neonLine(x, s < 0 ? NEON.c : NEON.m, 4); x.stroke(); neonLine(x, NEON.y, 3); x.beginPath(); x.moveTo(cx + s * R * 1.1, cy - R * 0.1); x.lineTo(cx + s * R * 1.3, cy - R * 1.1); x.stroke(); }
+}
+function drawAlley(x, W, H) {                         // a narrow street of signs, one walker, rain
+  const r = rng32(23), vx = W * 0.5, vy = H * 0.44;
+  x.fillStyle = NEON.k; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#070818'; x.beginPath(); x.moveTo(0, 0); x.lineTo(vx - W * 0.07, vy - H * 0.2); x.lineTo(vx - W * 0.07, vy + H * 0.03); x.lineTo(0, H * 0.84); x.fill();
+  x.beginPath(); x.moveTo(W, 0); x.lineTo(vx + W * 0.07, vy - H * 0.2); x.lineTo(vx + W * 0.07, vy + H * 0.03); x.lineTo(W, H * 0.84); x.fill();
+  const cols = [NEON.c, NEON.m, NEON.y, NEON.v];
+  for (let k = 0; k < 16; k++) {                       // signs shrink toward the vanishing point
+    const side = k % 2 ? 1 : -1, d = 0.1 + r() * 0.9, sx = vx + side * W * (0.09 + 0.4 * d), sy = vy - H * (0.22 * d + r() * 0.2 * d) - H * 0.02, sw = W * 0.13 * d + 8, sh = H * (0.03 + r() * 0.11) * d + 8, col = cols[k % 4];
+    x.fillStyle = '#0b0d22'; x.fillRect(sx - sw / 2, sy, sw, sh); neonLine(x, col, 2 + 3 * d); x.strokeRect(sx - sw / 2, sy, sw, sh);
+    x.fillStyle = col; for (let b = 0; b < 3; b++) x.fillRect(sx - sw * 0.32, sy + sh * (0.2 + b * 0.24), sw * (0.3 + r() * 0.34), sh * 0.1);
+  }
+  neonLine(x, 'rgba(120,130,190,0.7)', 2); for (let k = 0; k < 5; k++) { x.beginPath(); x.moveTo(0, H * (0.05 + k * 0.05)); x.quadraticCurveTo(vx, vy - H * (0.1 - k * 0.02), W, H * (0.1 + k * 0.04)); x.stroke(); }
+  const g = x.createLinearGradient(0, vy, 0, H); g.addColorStop(0, '#1a0f3a'); g.addColorStop(1, '#05040f');
+  x.fillStyle = g; x.beginPath(); x.moveTo(vx - W * 0.07, vy + H * 0.03); x.lineTo(vx + W * 0.07, vy + H * 0.03); x.lineTo(W, H * 0.84); x.lineTo(W, H); x.lineTo(0, H); x.lineTo(0, H * 0.84); x.fill();
+  for (let k = 0; k < 26; k++) { const t = r(), px = vx + (r() - 0.5) * W * (0.14 + 0.9 * t), py = vy + H * 0.04 + (H - vy) * t * 0.95; x.fillStyle = cols[k % 4]; x.globalAlpha = 0.25 + 0.5 * t; x.fillRect(px, py, 3 + 5 * t, H * (0.012 + 0.05 * t)); } x.globalAlpha = 1;
+  const fy = vy + H * 0.2, fh = H * 0.16; x.fillStyle = '#02020a';   // the walker, lit from behind
+  x.beginPath(); x.ellipse(vx, fy - fh * 0.92, fh * 0.1, fh * 0.11, 0, 0, 7); x.fill();
+  x.beginPath(); x.moveTo(vx - fh * 0.2, fy - fh * 0.78); x.lineTo(vx + fh * 0.2, fy - fh * 0.78); x.lineTo(vx + fh * 0.26, fy - fh * 0.1); x.lineTo(vx + fh * 0.1, fy); x.lineTo(vx + fh * 0.02, fy - fh * 0.35); x.lineTo(vx - fh * 0.12, fy); x.lineTo(vx - fh * 0.26, fy - fh * 0.1); x.fill();
+  neonLine(x, NEON.m, 3); x.beginPath(); x.moveTo(vx - fh * 0.2, fy - fh * 0.78); x.lineTo(vx - fh * 0.26, fy - fh * 0.1); x.stroke(); neonLine(x, NEON.c, 3); x.beginPath(); x.moveTo(vx + fh * 0.2, fy - fh * 0.78); x.lineTo(vx + fh * 0.26, fy - fh * 0.1); x.stroke();
+  rainOver(x, W, H, r, 90);
+}
+function drawRider(x, W, H) {                         // a low bike at speed, leaving light behind it
+  const r = rng32(31), gy = H * 0.66, s = Math.min(W * 0.4, H * 0.2), cx = W * 0.56;
+  x.fillStyle = NEON.k; x.fillRect(0, 0, W, H);
+  skyline(x, W, gy - s * 0.2, H, rng32(4), 0.7, '#0c0a22', [NEON.v], ['#4a3a9a']);
+  for (let k = 0; k < 9; k++) { neonLine(x, k % 3 === 0 ? NEON.y : k % 2 ? NEON.m : NEON.c, 3 + (k % 3)); const y = gy - s * (0.15 + k * 0.085); x.beginPath(); x.moveTo(-10, y); x.lineTo(cx - s * (0.75 - k * 0.03), y); x.stroke(); }
+  neonLine(x, NEON.m, 5); x.beginPath(); x.moveTo(0, gy + s * 0.34); x.lineTo(W, gy + s * 0.34); x.stroke();
+  for (const wx of [cx - s * 0.62, cx + s * 0.7]) { x.fillStyle = '#05050f'; x.beginPath(); x.arc(wx, gy, s * 0.33, 0, 7); x.fill(); neonLine(x, NEON.c, 6); x.stroke(); neonLine(x, NEON.m, 3); x.beginPath(); x.arc(wx, gy, s * 0.17, 0, 7); x.stroke(); }
+  x.fillStyle = '#0d1024'; x.beginPath(); x.moveTo(cx - s * 0.95, gy - s * 0.2); x.lineTo(cx - s * 0.3, gy - s * 0.48); x.lineTo(cx + s * 0.45, gy - s * 0.42); x.lineTo(cx + s * 1.05, gy - s * 0.12); x.lineTo(cx + s * 0.55, gy + s * 0.08); x.lineTo(cx - s * 0.5, gy + s * 0.1); x.fill(); neonLine(x, NEON.y, 4); x.stroke();
+  x.fillStyle = '#080914'; x.beginPath(); x.moveTo(cx - s * 0.5, gy - s * 0.45); x.quadraticCurveTo(cx - s * 0.2, gy - s * 1.0, cx + s * 0.3, gy - s * 0.78); x.lineTo(cx + s * 0.62, gy - s * 0.45); x.lineTo(cx + s * 0.4, gy - s * 0.38); x.lineTo(cx - s * 0.1, gy - s * 0.4); x.fill(); neonLine(x, NEON.m, 4); x.stroke();
+  x.fillStyle = '#10142c'; x.beginPath(); x.arc(cx + s * 0.38, gy - s * 0.92, s * 0.17, 0, 7); x.fill(); neonLine(x, NEON.c, 4); x.stroke();
+  x.fillStyle = '#ffffff'; x.fillRect(cx + s * 0.38, gy - s * 0.96, s * 0.17, s * 0.06);
+  const b = x.createLinearGradient(cx + s, 0, W, 0); b.addColorStop(0, 'rgba(255,255,220,0.9)'); b.addColorStop(1, 'rgba(255,255,220,0)');
+  x.fillStyle = b; x.beginPath(); x.moveTo(cx + s * 1.05, gy - s * 0.14); x.lineTo(W, gy - s * 0.4); x.lineTo(W, gy + s * 0.3); x.fill();
+  for (let k = 0; k < 14; k++) { x.fillStyle = k % 2 ? 'rgba(34,227,255,0.5)' : 'rgba(255,47,180,0.5)'; x.fillRect(r() * W, gy + s * (0.42 + r() * 1.3), W * (0.05 + r() * 0.2), 4); }
+}
+function drawTower(x, W, H) {                         // an arcology against a huge moon, searchlights and an airship
+  const r = rng32(52), cx = W * 0.5, base = H * 0.86, top = H * 0.16, bw = Math.min(W * 0.2, H * 0.1);
+  x.fillStyle = NEON.k; x.fillRect(0, 0, W, H);
+  const mr = Math.min(W * 0.42, H * 0.24); x.fillStyle = '#2a1a5e'; x.beginPath(); x.arc(cx + W * 0.08, H * 0.36, mr, 0, 7); x.fill(); neonLine(x, NEON.v, 4); x.stroke();
+  x.fillStyle = '#3a2680'; for (const c of [[-0.3, -0.3, 0.2], [0.35, 0.1, 0.26], [-0.1, 0.45, 0.15]]) { x.beginPath(); x.arc(cx + W * 0.08 + c[0] * mr, H * 0.36 + c[1] * mr, c[2] * mr, 0, 7); x.fill(); }
+  for (const a of [-1.95, -1.2]) { const g = x.createLinearGradient(cx, top, cx + Math.cos(a) * H, top + Math.sin(a) * H); g.addColorStop(0, 'rgba(34,227,255,0.8)'); g.addColorStop(0.5, 'rgba(34,227,255,0)'); x.fillStyle = g; x.beginPath(); x.moveTo(cx, top); x.lineTo(cx + Math.cos(a - 0.07) * H, top + Math.sin(a - 0.07) * H); x.lineTo(cx + Math.cos(a + 0.07) * H, top + Math.sin(a + 0.07) * H); x.fill(); }
+  skyline(x, W, base, H, rng32(6), 0.9, '#090a1e', [NEON.m, NEON.v], [NEON.m, NEON.y]);
+  x.fillStyle = '#0b0d24'; x.beginPath(); x.moveTo(cx - bw, base); x.lineTo(cx - bw * 0.42, top + H * 0.05); x.lineTo(cx - bw * 0.12, top); x.lineTo(cx + bw * 0.12, top); x.lineTo(cx + bw * 0.42, top + H * 0.05); x.lineTo(cx + bw, base); x.fill(); neonLine(x, NEON.c, 5); x.stroke();
+  for (let k = 1; k < 18; k++) { const t = k / 18, y = top + (base - top) * t, w = bw * (0.3 + 0.7 * t); x.fillStyle = k % 4 === 0 ? NEON.m : k % 3 === 0 ? NEON.y : NEON.c; x.globalAlpha = k % 4 === 0 ? 1 : 0.7; x.fillRect(cx - w * 0.82, y, w * 1.64 * (k % 4 === 0 ? 1 : 0.35 + 0.6 * r()), k % 4 === 0 ? 5 : 3); } x.globalAlpha = 1;
+  neonLine(x, NEON.y, 4); x.beginPath(); x.moveTo(cx, top); x.lineTo(cx, top - H * 0.07); x.stroke(); x.fillStyle = '#fff'; x.beginPath(); x.arc(cx, top - H * 0.07, 6, 0, 7); x.fill();
+  const ax = W * 0.22, ay = H * 0.27, aw = Math.min(W * 0.17, H * 0.085); x.fillStyle = '#12142e'; x.beginPath(); x.ellipse(ax, ay, aw, aw * 0.3, -0.08, 0, 7); x.fill(); neonLine(x, NEON.m, 3); x.stroke();
+  x.fillStyle = NEON.y; for (let k = -2; k <= 2; k++) x.fillRect(ax + k * aw * 0.3 - 3, ay + aw * 0.36, 7, 6);
+}
+function drawGate(x, W, H) {                          // a neon gate before a banded sun, steps and rain
+  const r = rng32(64), cx = W * 0.5, gy = H * 0.7, s = Math.min(W * 0.4, H * 0.22);
+  x.fillStyle = NEON.k; x.fillRect(0, 0, W, H);
+  const g = x.createLinearGradient(0, gy - s * 2.3, 0, gy - s * 0.3); g.addColorStop(0, NEON.c); g.addColorStop(1, NEON.v);
+  x.fillStyle = g; x.beginPath(); x.arc(cx, gy - s * 1.25, s * 1.0, 0, 7); x.fill();
+  x.fillStyle = NEON.k; for (let k = 0; k < 7; k++) x.fillRect(0, gy - s * (1.2 - k * 0.15), W, s * (0.025 + k * 0.014));
+  x.fillStyle = '#05050f';
+  for (const sx of [-1, 1]) { x.beginPath(); x.moveTo(cx + sx * s * 0.72, gy); x.lineTo(cx + sx * s * 0.62, gy - s * 1.6); x.lineTo(cx + sx * s * 0.5, gy - s * 1.6); x.lineTo(cx + sx * s * 0.54, gy); x.fill(); neonLine(x, NEON.m, 5); x.stroke(); }
+  x.beginPath(); x.moveTo(cx - s * 1.08, gy - s * 1.78); x.quadraticCurveTo(cx, gy - s * 1.62, cx + s * 1.08, gy - s * 1.78); x.lineTo(cx + s * 0.98, gy - s * 1.58); x.quadraticCurveTo(cx, gy - s * 1.46, cx - s * 0.98, gy - s * 1.58); x.closePath(); x.fill(); neonLine(x, NEON.m, 6); x.stroke();
+  x.fillRect(cx - s * 0.8, gy - s * 1.3, s * 1.6, s * 0.11); neonLine(x, NEON.y, 4); x.strokeRect(cx - s * 0.8, gy - s * 1.3, s * 1.6, s * 0.11);
+  x.fillRect(cx - s * 0.07, gy - s * 1.52, s * 0.14, s * 0.24); neonLine(x, NEON.y, 3); x.strokeRect(cx - s * 0.07, gy - s * 1.52, s * 0.14, s * 0.24);
+  for (let k = 0; k < 7; k++) { const y = gy + k * H * 0.036, w = s * (0.95 + k * 0.28); x.fillStyle = '#0a0b1e'; x.fillRect(cx - w, y, w * 2, H * 0.03); neonLine(x, k % 2 ? NEON.c : NEON.v, 3); x.beginPath(); x.moveTo(cx - w, y); x.lineTo(cx + w, y); x.stroke(); }
+  for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) { const lx = cx + sx * s * (1.25 + k * 0.42), ly = gy - s * (0.5 - k * 0.12); neonLine(x, '#3a2c70', 3); x.beginPath(); x.moveTo(lx, ly); x.lineTo(lx, gy + k * H * 0.04); x.stroke(); x.fillStyle = NEON.y; x.fillRect(lx - s * 0.07, ly - s * 0.16, s * 0.14, s * 0.18); }
+  rainOver(x, W, H, r, 70);
+}
+function drawEye(x, W, H) {                           // an augmented eye, rings and ticks where the iris should be
+  const r = rng32(71), cx = W * 0.5, cy = H * 0.44, R = Math.min(W * 0.4, H * 0.2);
+  x.fillStyle = NEON.k; x.fillRect(0, 0, W, H);
+  neonLine(x, NEON.m, 6); x.beginPath(); x.moveTo(cx - R * 1.2, cy); x.quadraticCurveTo(cx, cy - R * 1.25, cx + R * 1.2, cy); x.quadraticCurveTo(cx, cy + R * 1.05, cx - R * 1.2, cy); x.stroke();
+  neonLine(x, NEON.v, 3); x.beginPath(); x.moveTo(cx - R * 1.3, cy - R * 0.35); x.quadraticCurveTo(cx, cy - R * 1.7, cx + R * 1.3, cy - R * 0.35); x.stroke();
+  x.fillStyle = '#081226'; x.beginPath(); x.arc(cx, cy, R * 0.74, 0, 7); x.fill();
+  for (let k = 0; k < 72; k++) { const a = k / 72 * 6.2832, l = k % 6 === 0 ? 0.22 : 0.1 + r() * 0.08; neonLine(x, k % 6 === 0 ? NEON.y : NEON.c, k % 6 === 0 ? 4 : 2); x.beginPath(); x.moveTo(cx + Math.cos(a) * R * 0.72, cy + Math.sin(a) * R * 0.72); x.lineTo(cx + Math.cos(a) * R * (0.72 - l), cy + Math.sin(a) * R * (0.72 - l)); x.stroke(); }
+  neonLine(x, NEON.c, 6); x.beginPath(); x.arc(cx, cy, R * 0.74, 0, 7); x.stroke();
+  neonLine(x, NEON.m, 4); x.beginPath(); x.arc(cx, cy, R * 0.47, 0.4, 4.6); x.stroke(); neonLine(x, NEON.y, 4); x.beginPath(); x.arc(cx, cy, R * 0.38, 3.4, 7.2); x.stroke();
+  x.fillStyle = '#02030a'; x.beginPath(); x.arc(cx, cy, R * 0.26, 0, 7); x.fill(); neonLine(x, NEON.c, 3); x.stroke();
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(cx + R * 0.1, cy - R * 0.1, R * 0.06, 0, 7); x.fill();
+  neonLine(x, 'rgba(34,227,255,0.7)', 2); x.beginPath(); x.moveTo(cx - R * 1.6, cy); x.lineTo(cx - R * 0.8, cy); x.moveTo(cx + R * 0.8, cy); x.lineTo(cx + R * 1.6, cy); x.moveTo(cx, cy - R * 1.5); x.lineTo(cx, cy - R * 0.8); x.moveTo(cx, cy + R * 0.8); x.lineTo(cx, cy + R * 1.4); x.stroke();
+  for (let k = 0; k < 8; k++) { x.fillStyle = [NEON.c, NEON.m, NEON.y][k % 3]; x.fillRect(cx - R * 1.15, cy + R * (1.5 + k * 0.12), R * (0.3 + r() * 1.9), R * 0.05); }
+  for (let k = 0; k < 5; k++) { x.fillStyle = NEON.v; x.fillRect(cx + R * (0.5 + k * 0.14), cy - R * (1.75 + r() * 0.3), R * 0.08, R * (0.1 + r() * 0.3)); }
+}
+function drawGlobe(x, W, H) {                         // a wireframe world wrapped in traffic
+  const r = rng32(88), cx = W * 0.5, cy = H * 0.44, R = Math.min(W * 0.36, H * 0.2);
+  x.fillStyle = NEON.k; x.fillRect(0, 0, W, H);
+  drawStars(x, W, H, 50, 1, r);
+  const ring = (rx, ry, rot, col, w, a0, a1) => { neonLine(x, col, w); x.beginPath(); x.ellipse(cx, cy, rx, ry, rot, a0, a1); x.stroke(); };
+  ring(R * 1.5, R * 0.42, -0.5, NEON.m, 5, Math.PI, Math.PI * 2); ring(R * 1.28, R * 0.3, 0.7, NEON.y, 3, Math.PI, Math.PI * 2);
+  x.fillStyle = '#060a1c'; x.beginPath(); x.arc(cx, cy, R, 0, 7); x.fill();
+  for (let k = 1; k < 6; k++) ring(R * Math.sin(k / 6 * Math.PI), R * Math.sin(k / 6 * Math.PI) * 0.22, 0, 'rgba(34,227,255,0.8)', 3, 0, 7), x.translate(0, 0);
+  x.save(); x.beginPath(); x.arc(cx, cy, R, 0, 7); x.clip();
+  for (let k = -2; k <= 2; k++) { neonLine(x, 'rgba(34,227,255,0.8)', 3); x.beginPath(); x.ellipse(cx, cy + k * R * 0.33, R * Math.sqrt(Math.max(0.05, 1 - (k * 0.33) ** 2)), R * 0.08, 0, 0, 7); x.stroke(); }
+  for (let k = 0; k < 5; k++) { neonLine(x, 'rgba(138,92,255,0.9)', 3); x.beginPath(); x.ellipse(cx, cy, R * Math.abs(Math.cos(k / 5 * Math.PI + 0.3)), R, 0, 0, 7); x.stroke(); }
+  x.restore();
+  neonLine(x, NEON.c, 6); x.beginPath(); x.arc(cx, cy, R, 0, 7); x.stroke();
+  for (let k = 0; k < 12; k++) { const a = r() * 6.28, d = R * (0.2 + r() * 0.7), px = cx + Math.cos(a) * d, py = cy + Math.sin(a) * d; x.fillStyle = NEON.y; x.beginPath(); x.arc(px, py, R * 0.035, 0, 7); x.fill(); if (k % 3 === 0) { neonLine(x, NEON.y, 2); x.beginPath(); x.moveTo(px, py); x.lineTo(px, py - R * (0.5 + r() * 0.9)); x.stroke(); } }
+  ring(R * 1.5, R * 0.42, -0.5, NEON.m, 5, 0, Math.PI); ring(R * 1.28, R * 0.3, 0.7, NEON.y, 3, 0, Math.PI);
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(cx + R * 1.3, cy - R * 0.72, R * 0.06, 0, 7); x.fill();
+  for (let k = 0; k < 7; k++) { x.fillStyle = k % 2 ? NEON.c : NEON.m; x.fillRect(cx - R * 1.2, cy + R * (1.75 + k * 0.13), R * (0.4 + r() * 2), R * 0.05); }
+}
+/* name, still drawing, and for four of them the key of a moving three.js scene that takes over when three.js is available */
+const SAMPLES = [['Neon city', drawCity, 'city'], ['Visor', drawVisor, 'visor'], ['Back alley', drawAlley, 'alley'], ['Night rider', drawRider, 'rider'], ['Arcology', drawTower, 'tower'], ['Neon gate', drawGate, 'gate'], ['Data tunnel', drawEye, 'tunnel'], ['Wire globe', drawGlobe, 'globe']];
+/* canvas: the uploaded picture, at most 1024 px a side. opts.sample says what is on show: -1 the upload, 0 and up a built-in picture. */
+const studio = { canvas: null, name: '', light: false, src: null, srcKey: '' };
+function onUpload() { return opts.sample === -1 && !!studio.canvas; }
+function pictureName() { return onUpload() ? studio.name : SAMPLES[Math.max(0, opts.sample) % SAMPLES.length][0] + (liveKey() ? ', 3D on ' + live.backend : ', drawing'); }
+function studioPixels(c, r) {                         // what the core draws from: 2 by 4 samples for every cell
+  const W = Math.min(2048, c * 2), H = Math.min(2048, r * 4), shape = (c * cw) / (r * ch);
+  if (liveKey()) { const img = livePixels(W, H, shape); if (img) return img; }   // until the first 3D frame lands, the still drawing below stands in
+  const k = document.createElement('canvas'); k.width = W; k.height = H;
+  const x = k.getContext('2d', { willReadFrequently: true });
+  x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+  if (onUpload()) {                                   // the margin around a fitted picture stays see-through, which the core leaves empty
+    const ia = studio.canvas.width / studio.canvas.height, wide = ia > shape;
+    let dw = W, dh = H;
+    if ((opts.fit === 'fill') === wide) dw = W * ia / shape; else dh = H * shape / ia;   // Fit shows all of it, Fill covers the screen
+    x.drawImage(studio.canvas, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  } else {
+    const i = Math.max(0, opts.sample) % SAMPLES.length, sh = 960, sw = Math.max(240, Math.round(sh * shape)), key = i + '/' + sw;
+    if (studio.srcKey !== key || !studio.src) {
+      const s = document.createElement('canvas'); s.width = sw; s.height = sh;
+      SAMPLES[i][1](s.getContext('2d'), sw, sh); studio.src = s; studio.srcKey = key;
+    }
+    x.drawImage(studio.src, 0, 0, W, H);
+  }
+  return { w: W, h: H, data: x.getImageData(0, 0, W, H).data };
+}
+function studioLevels() { eng.set(2, opts.exposure / 100 * 1.5); eng.set(3, opts.contrast / 100); applyShape(); }
+function showPicture(i) {
+  opts.sample = i === -1 && !studio.canvas ? 0 : i;
+  // Invert follows the picture: on for an upload with a light background, off for everything else
+  if (onUpload() && studio.light) opts.sc.studio = '4'; else if (opts.sc.studio === '4') opts.sc.studio = '0';
+  opts.scene = 'studio';
+  saveOpts();
+}
+/* The demo is the introduction: while it is on, the Studio walks through these styles on the built-in pictures.
+   Changing any setting, remixing, or uploading a picture turns it off and leaves the current style in place to work from. */
+const DEMOS = [
+  { name: 'Photo colours, slow drift', sample: 0, sa: '1', sb: '1', sc: '0' },
+  { name: 'Vapor grade, wave motion, bold edges', sample: 1, sa: '2', sb: '2', sc: '1', look: 'vapor' },
+  { name: 'Green code rain with CRT lines', sample: 2, sa: '4', sb: '1', sc: '2', look: 'phosphor', glyphs: 'code', crt: 'on', back: 'black' },
+  { name: 'Thermal kaleidoscope', sample: 3, sa: '1', sb: '0', sc: '0', look: 'thermal', mirror: 'kaleido', back: 'black' },
+  { name: 'Binary glyphs in noir', sample: 4, sa: '1', sb: '2', sc: '2', look: 'noir', glyphs: 'binary' },
+  { name: 'Glitch poster at dusk', sample: 2, sa: '3', sb: '1', sc: '3', back: 'dusk' },
+  { name: 'Sunset grade with trails', sample: 5, sa: '2', sb: '1', sc: '1', look: 'sunset', trails: 55 },
+  { name: 'Drawn with your words, in amber', sample: 6, sa: '1', sb: '1', sc: '0', look: 'amber', glyphs: 'words' },
+];
+const DEMO_BASE = { look: 'natural', glyphs: 'classic', mirror: 'off', trails: 0, back: 'abyss', hue: 0, cycle: 'off', crt: 'off' };
+let demoAt = 0, demoT = 0;
+function demoOn() { return opts.demo === 'on' && eff('scene') === 'studio' && !onUpload(); }
+function demoLabel() { return 'Demo ' + (demoAt + 1) + '/' + DEMOS.length + ': ' + DEMOS[demoAt].name; }
+function applyDemo(i) {                               // put one example's settings in place
+  demoAt = ((i % DEMOS.length) + DEMOS.length) % DEMOS.length; demoT = 0;
+  const d = Object.assign({}, DEMO_BASE, DEMOS[demoAt]);
+  opts.sample = d.sample; opts.sa.studio = d.sa; opts.sb.studio = d.sb; opts.sc.studio = d.sc;
+  for (const k in DEMO_BASE) opts[k] = d[k];
+}
+function showDemo(i) { applyDemo(i); return queue(() => { buildLut(); rebuild(); syncUI(); toast(demoLabel(), 5000); }); }
+function stopDemo(say) {
+  if (opts.demo !== 'on') return;
+  opts.demo = 'off'; saveOpts();
+  if (say) toast('Demo off. This style is yours to change.');
+}
+function setDemo(on) {
+  if (on) {
+    opts.demo = 'on'; opts.scene = 'studio';
+    if (opts.sample === -1) opts.sample = 0;          // the demo runs on the built-in pictures; Next picture brings yours back
+    saveOpts();
+    return showDemo(demoAt);
+  }
+  stopDemo(false);
+  return queue(() => { syncUI(); toast('Demo off. This style is yours to change.'); });
+}
+function nextPicture() {
+  stopDemo(false);
+  showPicture(opts.sample + 1 >= SAMPLES.length ? (studio.canvas ? -1 : 0) : opts.sample + 1);
+  return queue(() => { rebuild(); syncUI(); toast(pictureName()); });
+}
+function removePicture() {
+  const was = opts.sample;
+  studio.canvas = null; studio.light = false; studio.name = '';
+  try { localStorage.removeItem('glyph-reef-image'); } catch (e) { /* nothing was stored */ }
+  if (was === -1) { opts.sample = 0; if (opts.sc.studio === '4') opts.sc.studio = '0'; saveOpts(); }
+  return queue(() => { if (eff('scene') === 'studio') rebuild(); syncUI(); toast('Picture removed from this browser.'); });
+}
+function keepPicture(cv) {                            // a small copy in this browser, so the picture is still here next visit
+  try {
+    const k = Math.min(1, 640 / Math.max(cv.width, cv.height)), s = document.createElement('canvas');
+    s.width = Math.max(2, Math.round(cv.width * k)); s.height = Math.max(2, Math.round(cv.height * k));
+    s.getContext('2d').drawImage(cv, 0, 0, s.width, s.height);
+    const data = s.toDataURL('image/jpeg', 0.85);
+    if (data.length < 600000) localStorage.setItem('glyph-reef-image', JSON.stringify({ name: studio.name, light: studio.light, data }));
+    else localStorage.removeItem('glyph-reef-image');
+  } catch (e) { /* storage is a convenience; the picture still works for this visit */ }
+}
+function restorePicture() {
+  return new Promise(done => {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem('glyph-reef-image') || 'null'); } catch (e) { saved = null; }
+    if (!saved || typeof saved.data !== 'string' || saved.data.indexOf('data:image/jpeg;base64,') !== 0) { done(); return; }
+    const im = new Image();
+    im.onload = () => {
+      const cv = document.createElement('canvas'); cv.width = im.naturalWidth || 2; cv.height = im.naturalHeight || 2;
+      cv.getContext('2d').drawImage(im, 0, 0);
+      studio.canvas = cv; studio.light = !!saved.light; studio.name = String(saved.name || 'Saved picture').slice(0, 28);
+      done();
+    };
+    im.onerror = () => done();
+    setTimeout(done, 3000);
+    im.src = saved.data;
+  });
+}
+function adoptPicture(cv, name) {
+  stopDemo(false);                                    // your own picture ends the introduction
+  const w = cv.width, h = cv.height, x = cv.getContext('2d', { willReadFrequently: true });
+  let light = false;
+  try {
+    const px = x.getImageData(0, 0, w, h).data, step = Math.max(1, Math.floor(Math.max(w, h) / 160)), rim = step * 3;
+    let edge = 0, edgeN = 0, clear = 0, ink = 0, inkN = 0;
+    for (let yy = 0; yy < h; yy += step) {
+      for (let xx = 0; xx < w; xx += step) {
+        const o = (yy * w + xx) * 4, a = px[o + 3] / 255, l = (0.299 * px[o] + 0.587 * px[o + 1] + 0.114 * px[o + 2]) / 255;
+        if (a < 0.5) clear++; else { ink += l; inkN++; }
+        if (xx < rim || yy < rim || xx >= w - rim || yy >= h - rim) { edge += l * a; edgeN++; }
+      }
+    }
+    if (inkN && clear > (inkN + clear) * 0.25 && ink / inkN < 0.3) {
+      // dark artwork on a see-through background would vanish on black, so give it paper
+      const paper = document.createElement('canvas'); paper.width = w; paper.height = h;
+      const p = paper.getContext('2d'); p.fillStyle = '#fff'; p.fillRect(0, 0, w, h); p.drawImage(cv, 0, 0);
+      cv = paper; light = true;
+    } else light = edgeN > 0 && edge / edgeN > 0.72;
+  } catch (e) { light = false; }
+  studio.canvas = cv; studio.light = light; studio.name = String(name || 'Your picture').slice(0, 28);
+  showPicture(-1); keepPicture(cv);
+  return queue(() => { rebuild(); syncUI(); toast(light ? 'Light background, so Invert is on.' : 'Picture loaded. Try Match style.'); });
+}
+async function loadImage(file) {
+  if (!file || (file.type && file.type.indexOf('image/') !== 0)) { toast('That file is not an image.'); return; }
+  let url = null;
+  try {
+    let src;
+    try { src = await createImageBitmap(file); }
+    catch (e) {
+      url = URL.createObjectURL(file);
+      src = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = url; });
+    }
+    const sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height;
+    if (!sw || !sh) throw new Error('empty picture');
+    const k = Math.min(1, 1024 / Math.max(sw, sh)), cv = document.createElement('canvas');
+    cv.width = Math.max(2, Math.round(sw * k)); cv.height = Math.max(2, Math.round(sh * k));
+    const x = cv.getContext('2d', { willReadFrequently: true });
+    x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, cv.width, cv.height);
+    if (src.close) src.close();
+    await adoptPicture(cv, file.name);
+  } catch (e) { toast('That picture could not be read.'); }
+  finally { if (url) URL.revokeObjectURL(url); }
+}
+/* Saving goes through the host's downloads capability; without it the buttons fall back to copying text. */
+let downloads = null;
+async function frameBlob() {
+  if (gpuTier()) await gpuNow();                       // the cells live on the GPU: fetch them once for the picture
+  if (ren.snapshot) {                                 // WebGPU: read the finished frame back
+    await ren.idle(); ren.draw(FX.last || eng.cells);
+    const s = await ren.snapshot('final'), c = document.createElement('canvas');
+    c.width = s.w; c.height = s.h; c.getContext('2d').putImageData(new ImageData(s.data, s.w, s.h), 0, 0);
+    return new Promise(done => c.toBlob(done, 'image/png'));
+  }
+  ren.draw(FX.last || eng.cells);                     // WebGL and Canvas: the drawing buffer is still intact in this task
+  return new Promise(done => canvas.toBlob(done, 'image/png'));
+}
+async function save(kind) {
+  if (!downloads) { toast('Saving files is not offered in this view.'); return false; }
+  try {
+    if (kind !== 'txt') toast('Preparing the image.');
+    const data = kind === 'txt' ? text() : await frameBlob();
+    if (!data) throw { code: 'bad_request' };
+    await downloads.save({ filename: 'glyph-' + eff('scene') + '-' + Date.now().toString(36) + (kind === 'txt' ? '.txt' : '.png'), data });
+    toast(kind === 'txt' ? 'Text saved.' : 'Image saved.');
+    return true;
+  } catch (e) {
+    const code = e && e.code;
+    if (code === 'declined') toast('Save cancelled.');
+    else if (code === 'rate_limited') toast('A save is already waiting. Try again in a moment.');
+    else if (code === 'too_large' || code === 'bad_request' || code === 'transform_error' || code === 'rejected_extension' || code === 'extension_not_enabled') toast('That file could not be saved.');
+    else {                                            // the host cannot save here at all: stop offering it
+      downloads = null; syncUI();
+      toast(code === 'host_unavailable' ? 'This app cannot save files. Open the page in a browser to save.' : 'Saving is not available here. Copy still works.');
+    }
+    return false;
+  }
+}
+
+/* ---------- moving pictures: three.js scenes on WebGPU, redrawn every frame and handed to the Studio as its picture ----------
+   three.js is fetched from beside the page the first time the Studio opens. Its WebGPU renderer falls back to WebGL 2 by
+   itself. If neither works, or the files cannot load, each of these pictures falls back to its still drawing. */
+const live = { T: null, S: null, asked: null, why: '', ren: null, rt: null, buf: null, fresh: false, busy: false, pending: null, backend: '', key: '', made: null, w: 0, h: 0,
+  shared: false, rs: '', cell: null, gpuOk: false, gpuOff: '', reading: false, cellBuf: null, gpuGlyphs: 0, readAt: 0, rippleUntil: 0, chain: Promise.resolve(), gen: 0, k: 2, slow: 0, probing: false, probeScene: false, lost: false, bloom: null, fx: null };
+function loadThree() {
+  if (live.asked) return live.asked;
+  const host = ren, gen = ++live.gen;                  // the page's own renderer as it is now, and this request's number
+  live.asked = Promise.all([import('./three/three.webgpu.js'), import('./three/three.tsl.js'), import('./three/bloom.js').catch(() => null)]).then(async ([T, S, B]) => {
+    const mine = host && host.kind === 'webgpu' && host.device;   // on the page's own device the finished cell grid can be drawn with no copy at all
+    let r3 = null, shared = false;
+    if (mine) { try { r3 = new T.WebGPURenderer({ canvas: document.createElement('canvas'), antialias: true, device: mine }); await r3.init(); shared = true; } catch (e) { r3 = null; } }
+    if (!r3) { r3 = new T.WebGPURenderer({ canvas: document.createElement('canvas'), antialias: true }); await r3.init(); }
+    const ren = r3;
+    ren.setPixelRatio(1); ren.setClearColor(0x000000, 1);
+    ren.onDeviceLost = info => {                         // the GPU went away: show the drawings, then try once more
+      if (live.ren !== ren) return;
+      liveFail('the GPU device was lost' + (info && info.message ? ': ' + info.message : ''));
+      if (!live.lost) { live.lost = true; live.asked = null; setTimeout(() => loadThree().then(() => queue(() => { if (eff('scene') === 'studio') rebuild(); syncUI(); })), 2000); }
+    };
+    if (gen !== live.gen) { try { ren.dispose(); } catch (e) { /* nothing to free */ } return; }   // the page changed renderer while this one was starting: a newer request owns three.js now
+    live.T = T; live.S = S; live.bloom = B && B.bloom; live.fx = makeFx(T, S); live.why = ''; live.reading = false; live.busy = false; live.probing = false;
+    live.ren = ren; live.shared = shared; live.backend = ren.backend && ren.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
+    gpuProbe();
+  }).catch(e => { if (gen !== live.gen) return; live.T = null; live.ren = null; live.why = String((e && e.message) || e).slice(0, 90); });
+  return live.asked;
+}
+const HUE = [0x22e3ff, 0xff2fb4, 0xffe14a, 0x8a5cff];
+/* Shaders written in TSL, three.js's node language: one source that compiles to WGSL on WebGPU and GLSL on WebGL 2.
+   Every one reads the same clock uniform, set from the simulation time, so a frame is reproducible. */
+function makeFx(T, S) {
+  const { uniform, uv, vec2, float, floor, fract, step, sin, dot, mix, smoothstep, abs, pow, color, positionLocal, positionWorld, normalLocal, normalView, positionViewDirection } = S;
+  const uT = uniform(0);
+  const node = (c, o) => { const m = new T.MeshBasicNodeMaterial(o || {}); m.colorNode = c; return m; };
+  const rnd = c => fract(sin(dot(c, vec2(127.1, 311.7))).mul(43758.5453));
+  const fx = {
+    uT, node, rnd,
+    windows(hue, seed, sx, sy) {                         // lit windows on the sides of a block; a few of them blink
+      const p = vec2(positionLocal.x.add(positionLocal.z), positionLocal.y).mul(vec2(sx || 2.3, sy || 1.7)).add(seed), f = fract(p), n = rnd(floor(p));
+      const pane = step(0.22, f.x).mul(step(f.x, 0.78)).mul(step(0.25, f.y)).mul(step(f.y, 0.8));
+      const blink = step(0.5, fract(n.mul(7).add(uT.mul(n.mul(0.5).add(0.12)))));
+      const lit = step(0.56, n).mul(mix(float(1), blink, step(0.84, n))), side = float(1).sub(step(0.5, abs(normalLocal.y)));
+      return node(mix(color(0x020206), mix(color(hue), color(0xffffff), n.mul(0.3)), pane.mul(lit).mul(side)));
+    },
+    sun(lo, hi) {                                        // a banded sun, the bands sliding down
+      const y = uv().y, band = step(fract(y.mul(10).sub(uT.mul(0.12))), y.mul(0.8).add(0.3));
+      return node(mix(color(lo), color(hi), smoothstep(0.25, 0.9, y)).mul(mix(band, float(1), step(0.6, y))), { fog: false });
+    },
+    floor(speed, lane) {                                 // a ground grid that streams toward the camera
+      const x = positionWorld.x, z = positionWorld.z.sub(uT.mul(speed));
+      const lx = step(abs(fract(x.mul(0.5)).sub(0.5)), 0.04), lz = step(abs(fract(z.mul(0.25)).sub(0.5)), 0.035);
+      let c = color(0x8a5cff).mul(lx).add(color(0x22e3ff).mul(lz)).add(color(0x010104));
+      if (lane) c = c.add(color(0xffe14a).mul(step(abs(x), 0.08)).mul(step(fract(z.mul(0.35)), 0.5)));
+      return node(c);
+    },
+    rim(hue, hue2) {                                     // a dark ball with a glowing edge and bands of light crossing it
+      const edge = pow(float(1).sub(abs(dot(normalView, positionViewDirection))), 2.2), band = step(0.88, fract(positionLocal.y.mul(3).sub(uT.mul(0.35))));
+      return node(color(hue).mul(edge).add(color(hue2).mul(band).mul(0.55)).add(color(0x020206)));
+    },
+    stream(lanes, rate) {                                // dashes of data running along a wall
+      const q = uv(), lane = floor(q.x.mul(lanes)), n = rnd(vec2(lane, 3)), gap = step(0.12, fract(q.x.mul(lanes))).mul(step(fract(q.x.mul(lanes)), 0.88));
+      const dash = step(0.72, fract(q.y.mul(14).add(uT.mul(n.add(0.4)).mul(rate)).add(n.mul(9))));
+      return node(mix(color(0x22e3ff), color(0xff2fb4), step(0.5, n)).mul(dash).mul(gap).mul(0.4), { side: T.BackSide });
+    },
+    beam(hue) {                                          // a cone of light, brightest at its source
+      const m = new T.MeshBasicNodeMaterial({ transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false });
+      m.colorNode = color(hue); m.opacityNode = uv().y.mul(uv().y).mul(0.5); return m;
+    },
+    sign(hue, seed) {                                    // a sign that flickers like a failing tube
+      const k = step(0.12, fract(sin(floor(uT.mul(9)).add(seed)).mul(43758.5)));
+      const bars = step(0.3, fract(uv().x.mul(5).add(seed)));
+      return node(color(hue).mul(mix(float(0.25), float(1), k)).mul(mix(float(0.55), float(1), bars)), { fog: false });
+    },
+    scan(lo, hi) {                                       // a visor: a gradient with a bright line sweeping across
+      const q = uv(), sweep = smoothstep(0.12, 0, abs(fract(uT.mul(0.35)).sub(q.x)));
+      return node(mix(color(lo), color(hi), q.x).mul(float(0.7).add(step(0.5, fract(q.y.mul(6))).mul(0.3))).add(color(0xffffff).mul(sweep)), { side: T.DoubleSide });
+    },
+  };
+  fx.win = HUE.map((h, i) => fx.windows(h, i * 17.3));
+  return fx;
+}
+function neonBox(T, w, h, d, hue, face) {              // a dark block with lit edges, and lit windows if a face shader is given
+  const g = new T.Group(), geo = new T.BoxGeometry(w, h, d);
+  g.add(new T.Mesh(geo, face || new T.MeshBasicMaterial({ color: 0x020206 })));
+  g.add(new T.LineSegments(new T.EdgesGeometry(geo), new T.LineBasicMaterial({ color: hue })));
+  return g;
+}
+function ground(T, mat, w, l, y, z) { const m = new T.Mesh(new T.PlaneGeometry(w, l), mat); m.rotation.x = -Math.PI / 2; m.position.set(0, y, z); return m; }
+function rain(T, r, n, w, h, d, hue) {                   // streaks that fall and wrap; one draw call
+  const p = new Float32Array(n * 6), seed = Array.from({ length: n }, () => [(r() - 0.5) * w, r() * h, -r() * d, 0.7 + r() * 0.6]);
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(p, 3));
+  const mesh = new T.LineSegments(g, new T.LineBasicMaterial({ color: hue })); mesh.frustumCulled = false;
+  mesh.userData.fall = (t, y0, slant) => {
+    for (let k = 0; k < n; k++) { const q = seed[k], y = y0 + h - ((q[1] + t * 9 * q[3]) % h); p[k * 6] = q[0]; p[k * 6 + 1] = y; p[k * 6 + 2] = q[2]; p[k * 6 + 3] = q[0] + slant; p[k * 6 + 4] = y - 0.55; p[k * 6 + 5] = q[2]; }
+    g.attributes.position.needsUpdate = true;
+  };
+  return mesh;
+}
+const LIVE = {
+  city(T, r, fx) {                                     // flying down a street of towers toward a low sun
+    const s = new T.Scene(), cam = new T.PerspectiveCamera(64, 1, 0.1, 120), blocks = [];
+    s.fog = new T.Fog(0x000000, 26, 70);
+    for (let k = 0; k < 56; k++) {
+      const h = 3 + r() * r() * 11, w = 1.3 + r() * 1.5, side = k % 2 ? 1 : -1, hi = (k >> 1) % 4, b = neonBox(T, w, h, 1.4 + r() * 1.6, HUE[hi], fx.win[hi]);
+      b.position.set(side * (2 + w / 2 + r() * 2.4), h / 2 - 1.2, 0); b.userData.z = k / 56 * 60; blocks.push(b); s.add(b);
+    }
+    const sun = new T.Mesh(new T.CircleGeometry(19, 48), fx.sun(0xff2fb4, 0xffe14a)); sun.position.set(0, 13, -90); s.add(sun);
+    s.add(ground(T, fx.floor(6, true), 80, 90, -1.2, -38));
+    const cars = [];
+    for (let k = 0; k < 7; k++) { const c = new T.Mesh(new T.BoxGeometry(0.7, 0.12, 0.12), new T.MeshBasicMaterial({ color: HUE[(k + 2) % 4] })); c.userData = { y: 1 + r() * 7, z: -7 - r() * 26, v: (k % 2 ? 1 : -1) * (2 + r() * 3) }; cars.push(c); s.add(c); }
+    return { scene: s, camera: cam, tick(t) {
+      const go = t * 6;
+      for (const b of blocks) b.position.z = ((b.userData.z + go) % 60) - 57;
+      for (const c of cars) c.position.set(((c.userData.v * t + 40) % 14) - 7, c.userData.y, c.userData.z);
+      cam.position.set(Math.sin(t * 0.4) * 0.5, 0.5 + Math.sin(t * 0.27) * 0.3, 2); cam.lookAt(Math.sin(t * 0.21) * 0.8, 3.2, -30); cam.rotation.z = Math.sin(t * 0.33) * 0.04;
+    } };
+  },
+  visor(T, r, fx) {                                    // a head in a scanning visor, turning to look at you
+    const s = new T.Scene(), cam = new T.PerspectiveCamera(40, 1, 0.1, 60), head = new T.Group(), halo = [], bits = [];
+    const skull = new T.IcosahedronGeometry(1.5, 2);
+    const face = new T.Mesh(skull, fx.rim(0x22e3ff, 0x8a5cff)); face.scale.set(0.8, 1.16, 0.9); head.add(face);
+    const wire = new T.LineSegments(new T.WireframeGeometry(new T.IcosahedronGeometry(1.52, 1)), new T.LineBasicMaterial({ color: 0x22e3ff })); wire.scale.copy(face.scale); head.add(wire);
+    const band = new T.Mesh(new T.CylinderGeometry(1.34, 1.3, 0.46, 40, 1, true, -1.3, 2.6), fx.scan(0xff2fb4, 0xffe14a)); band.position.set(0, 0.28, 0.02); head.add(band);
+    for (const x of [-1.28, 1.28]) { const ear = neonBox(T, 0.16, 0.7, 0.5, 0xffe14a); ear.position.set(x, 0.2, 0); head.add(ear); }
+    const jaw = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(0.9, 0.18, 0.5)), new T.LineBasicMaterial({ color: 0xff2fb4 })); jaw.position.set(0, -1.05, 0.95); head.add(jaw);
+    s.add(head);
+    const neck = new T.LineSegments(new T.EdgesGeometry(new T.CylinderGeometry(0.55, 0.75, 1.3, 8)), new T.LineBasicMaterial({ color: 0x8a5cff })); neck.position.y = -2; s.add(neck);
+    const chest = neonBox(T, 5.4, 1.6, 1.8, 0xff2fb4, fx.windows(0x22e3ff, 4.2, 3, 3)); chest.position.y = -3.4; s.add(chest);
+    for (let k = 0; k < 3; k++) { const m = new T.Mesh(new T.TorusGeometry(2.5 + k * 0.7, 0.03, 6, 80), new T.MeshBasicMaterial({ color: HUE[(k + 1) % 4] })); m.position.set(0, 0.2, -2.5); halo.push(m); s.add(m); }
+    for (let k = 0; k < 36; k++) { const m = new T.Mesh(new T.BoxGeometry(0.09, 0.09 + r() * 0.5, 0.09), new T.MeshBasicMaterial({ color: HUE[k % 4] })); m.userData = { a: r() * 6.283, d: 2.6 + r() * 2.6, y: (r() - 0.5) * 8, v: 0.15 + r() * 0.35 }; bits.push(m); s.add(m); }
+    return { scene: s, camera: cam, tick(t) {
+      head.rotation.set(Math.sin(t * 0.31) * 0.14, Math.sin(t * 0.4) * 0.7, Math.sin(t * 0.23) * 0.06);
+      halo.forEach((m, k) => { m.rotation.z = t * (0.25 + k * 0.1) * (k % 2 ? -1 : 1); m.scale.setScalar(1 + Math.sin(t * 0.8 + k) * 0.04); });
+      for (const m of bits) { const a = m.userData.a + t * m.userData.v; m.position.set(Math.cos(a) * m.userData.d, ((m.userData.y + t * 0.5) % 8 + 8) % 8 - 4, Math.sin(a) * m.userData.d - 1); }
+      cam.position.set(Math.sin(t * 0.17) * 0.8, 0.1 + Math.sin(t * 0.21) * 0.3, 8.2); cam.lookAt(0, -0.7, 0);
+    } };
+  },
+  alley(T, r, fx) {                                    // walking a wet back alley under flickering signs
+    const s = new T.Scene(), cam = new T.PerspectiveCamera(66, 1, 0.1, 80), slabs = [], signs = [];
+    s.fog = new T.Fog(0x000000, 10, 46);
+    for (let k = 0; k < 28; k++) {
+      const side = k % 2 ? 1 : -1, h = 9 + r() * 9, d = 2.6 + r() * 1.6, b = neonBox(T, 3, h, d, HUE[k % 2 ? 3 : 0], fx.win[(k >> 1) % 4]);
+      b.position.set(side * (1.7 + 1.5 + r() * 0.5), h / 2 - 1.2, 0); b.userData.z = (k >> 1) * 3.4; slabs.push(b); s.add(b);
+    }
+    for (let k = 0; k < 12; k++) {
+      const side = k % 2 ? 1 : -1, w = 0.9 + r() * 0.9, tall = r() > 0.5, m = new T.Mesh(new T.BoxGeometry(tall ? 0.5 : w, tall ? 1.6 + r() : 0.5, 0.08), fx.sign(HUE[k % 4], k * 3.7));
+      m.userData = { x: side * (1.1 - (tall ? 0 : w / 2) * 0.4), y: 1.4 + r() * 5, z: k * 3.9 + r() }; signs.push(m); s.add(m);
+    }
+    const door = new T.Mesh(new T.PlaneGeometry(2.4, 5), fx.sun(0xff2fb4, 0x22e3ff)); door.position.set(0, 1.3, -47); s.add(door);
+    s.add(ground(T, fx.floor(2.2, false), 12, 70, -1.2, -30));
+    const cables = [];
+    for (let k = 0; k < 9; k++) { const z = -4 - k * 4.5, y = 4 + r() * 5; cables.push(-2.2, y, z, 0, y - 0.7, z, 0, y - 0.7, z, 2.2, y + r() - 0.5, z); }
+    const cg = new T.BufferGeometry(); cg.setAttribute('position', new T.Float32BufferAttribute(cables, 3)); s.add(new T.LineSegments(cg, new T.LineBasicMaterial({ color: 0x8a5cff })));
+    const wet = rain(T, r, 260, 5, 12, 30, 0x22e3ff); s.add(wet);
+    return { scene: s, camera: cam, tick(t) {
+      const go = t * 2.2;
+      for (const b of slabs) b.position.z = ((b.userData.z + go) % 47.6) - 45;
+      for (const m of signs) m.position.set(m.userData.x, m.userData.y, ((m.userData.z + go) % 46.8) - 44);
+      wet.userData.fall(t, -1.2, -0.12);
+      cam.position.set(Math.sin(t * 0.9) * 0.12, 0.45 + Math.abs(Math.sin(t * 1.8)) * 0.07, 2); cam.lookAt(Math.sin(t * 0.25) * 0.9, 2.6 + Math.sin(t * 0.19) * 0.8, -20);
+    } };
+  },
+  rider(T, r, fx) {                                    // a bike at speed on a grid road, the skyline sliding by
+    const s = new T.Scene(), cam = new T.PerspectiveCamera(58, 1, 0.1, 140), bike = new T.Group(), sky = [], streaks = [], wheels = [];
+    s.fog = new T.Fog(0x000000, 30, 95);
+    const sun = new T.Mesh(new T.CircleGeometry(24, 48), fx.sun(0x8a5cff, 0xff2fb4)); sun.position.set(0, 12, -110); s.add(sun);
+    s.add(ground(T, fx.floor(16, false), 120, 130, -0.62, -55));
+    for (let k = 0; k < 40; k++) { const h = 3 + r() * r() * 16, w = 2 + r() * 3, side = k % 2 ? 1 : -1, hi = (k >> 1) % 4, b = neonBox(T, w, h, 2 + r() * 3, HUE[hi], fx.win[hi]); b.position.set(side * (9 + r() * 14), h / 2 - 0.62, 0); b.userData.z = k / 40 * 100; sky.push(b); s.add(b); }
+    const body = neonBox(T, 0.42, 0.4, 2.1, 0x22e3ff); body.position.y = 0.12; bike.add(body);
+    const nose = neonBox(T, 0.36, 0.5, 0.7, 0xff2fb4); nose.position.set(0, 0.34, -0.8); nose.rotation.x = 0.5; bike.add(nose);
+    for (const z of [-0.95, 0.95]) { const w = new T.Mesh(new T.TorusGeometry(0.4, 0.09, 6, 20), new T.MeshBasicMaterial({ color: 0xffe14a })); w.rotation.y = Math.PI / 2; w.position.set(0, -0.2, z); wheels.push(w); bike.add(w); }
+    const torso = neonBox(T, 0.5, 0.95, 0.42, 0x8a5cff); torso.position.set(0, 0.85, -0.05); torso.rotation.x = -0.75; bike.add(torso);
+    const helm = new T.LineSegments(new T.WireframeGeometry(new T.IcosahedronGeometry(0.27, 1)), new T.LineBasicMaterial({ color: 0x22e3ff })); helm.position.set(0, 1.22, -0.62); bike.add(helm);
+    const tail = new T.Mesh(new T.BoxGeometry(0.44, 0.12, 0.06), new T.MeshBasicMaterial({ color: 0xff2fb4 })); tail.position.set(0, 0.26, 1.08); bike.add(tail);
+    const lamp = new T.Mesh(new T.ConeGeometry(1.5, 9, 18, 1, true), fx.beam(0xffe14a)); lamp.geometry.translate(0, -4.5, 0); lamp.rotation.x = Math.PI / 2 - 0.08; lamp.position.set(0, 0.3, -1.1); bike.add(lamp);
+    const trail = new T.Mesh(new T.PlaneGeometry(0.4, 9), fx.beam(0xff2fb4)); trail.rotation.x = Math.PI / 2; trail.position.set(0, -0.55, 5.6); bike.add(trail);
+    bike.scale.setScalar(1.2); s.add(bike);
+    for (let k = 0; k < 26; k++) { const m = new T.Mesh(new T.BoxGeometry(0.05, 0.05, 2 + r() * 5), new T.MeshBasicMaterial({ color: HUE[k % 4] })); m.userData = { x: (r() > 0.5 ? 1 : -1) * (2 + r() * 6), y: 0.2 + r() * 5, z: r() * 80, v: 26 + r() * 20 }; streaks.push(m); s.add(m); }
+    return { scene: s, camera: cam, tick(t) {
+      const lean = Math.sin(t * 0.5);
+      bike.position.set(lean * 1.2, 0.3, -0.6 + Math.sin(t * 0.3) * 0.5); bike.rotation.set(0, -Math.cos(t * 0.5) * 0.16, -Math.cos(t * 0.5) * 0.34);
+      for (const w of wheels) w.rotation.x = -t * 14;
+      for (const b of sky) b.position.z = ((b.userData.z + t * 16) % 100) - 96;
+      for (const m of streaks) m.position.set(m.userData.x, m.userData.y, ((m.userData.z + t * m.userData.v) % 80) - 74);
+      cam.position.set(lean * 0.8 + 0.9 + 0.5 * Math.sin(t * 0.21), 1.6 + Math.sin(t * 0.17) * 0.25, 6.4); cam.lookAt(lean * 1.2, 1.0, -4); cam.rotation.z += -Math.cos(t * 0.5) * 0.05;
+    } };
+  },
+  tower(T, r, fx) {                                    // circling an arcology under sweeping searchlights
+    const s = new T.Scene(), cam = new T.PerspectiveCamera(50, 1, 0.1, 100), spire = new T.Group(), rings = [], beams = [];
+    for (let k = 0; k < 13; k++) { const w = 2.4 - k * 0.15, hi = k % 3 === 0 ? 1 : 0, b = neonBox(T, w, 0.85, w, HUE[hi], fx.win[hi]); b.position.y = k * 0.9 - 5; b.rotation.y = k * 0.12; spire.add(b); }
+    s.add(spire);
+    for (let k = 0; k < 3; k++) { const m = new T.Mesh(new T.TorusGeometry(2.6 - k * 0.5, 0.06, 6, 40), new T.MeshBasicMaterial({ color: HUE[k + 1] })); m.rotation.x = Math.PI / 2; rings.push(m); s.add(m); }
+    for (let k = 0; k < 3; k++) { const m = new T.Mesh(new T.ConeGeometry(1.5, 15, 24, 1, true), fx.beam(HUE[k === 1 ? 1 : 0])); m.geometry.translate(0, -7.5, 0); m.position.y = 6.6; beams.push(m); s.add(m); }
+    const moon = new T.Mesh(new T.IcosahedronGeometry(7, 3), fx.rim(0x8a5cff, 0xff2fb4)); moon.position.set(5, 5, -24); s.add(moon);
+    for (let k = 0; k < 30; k++) { const h = 1 + r() * 4.5, a = r() * 6.283, d = 6 + r() * 10, hi = (k % 3) + 1, b = neonBox(T, 1 + r(), h, 1 + r(), HUE[hi], fx.win[hi]); b.position.set(Math.cos(a) * d, h / 2 - 5.4, Math.sin(a) * d); s.add(b); }
+    s.add(ground(T, fx.floor(0, false), 60, 60, -5.42, 0));
+    return { scene: s, camera: cam, tick(t) {
+      const a = t * 0.25; cam.position.set(Math.sin(a) * 15, 1.5 + Math.sin(t * 0.2) * 2, Math.cos(a) * 15); cam.lookAt(0, 0.6, 0);
+      rings.forEach((m, k) => { m.position.y = Math.sin(t * 0.8 + k * 2.1) * 4.5 + 0.5; m.rotation.z = t * (0.6 + k * 0.3); });
+      beams.forEach((m, k) => { m.rotation.z = Math.PI + 0.55 * Math.sin(t * 0.7 + k * 2.1); m.rotation.x = 0.5 * Math.cos(t * 0.5 + k * 1.7); });
+      moon.rotation.y = t * 0.05;
+    } };
+  },
+  gate(T, r, fx) {                                     // passing under a row of neon gates in the rain
+    const s = new T.Scene(), cam = new T.PerspectiveCamera(62, 1, 0.1, 120), gates = [], lamps = [];
+    s.fog = new T.Fog(0x000000, 14, 62);
+    for (let k = 0; k < 9; k++) {
+      const g = new T.Group(), hue = HUE[k % 2 ? 1 : 2];
+      for (const x of [-2.3, 2.3]) { const p = neonBox(T, 0.34, 6.4, 0.34, hue); p.position.set(x, 2, 0); p.rotation.z = -Math.sign(x) * 0.04; g.add(p); }
+      const top = neonBox(T, 6.6, 0.36, 0.5, hue); top.position.y = 5.3; g.add(top);
+      const tie = neonBox(T, 5.2, 0.26, 0.3, 0x22e3ff); tie.position.y = 4.3; g.add(tie);
+      const plaque = new T.Mesh(new T.PlaneGeometry(0.7, 0.75), fx.sign(HUE[(k + 1) % 4], k * 5.1)); plaque.position.set(0, 4.82, 0.2); g.add(plaque);
+      g.userData.z = k * 7; gates.push(g); s.add(g);
+    }
+    for (let k = 0; k < 18; k++) { const m = neonBox(T, 0.3, 0.44, 0.3, 0xffe14a, fx.node(S_YELLOW(fx))); m.userData = { x: (k % 2 ? 1 : -1) * 3.4, z: k * 3.5, ph: r() * 6 }; lamps.push(m); s.add(m); }
+    const moon = new T.Mesh(new T.CircleGeometry(15, 48), fx.sun(0x8a5cff, 0x22e3ff)); moon.position.set(0, 13, -95); s.add(moon);
+    s.add(ground(T, fx.floor(5, false), 70, 100, -1.2, -44));
+    const wet = rain(T, r, 420, 16, 14, 40, 0x8a5cff); s.add(wet);
+    return { scene: s, camera: cam, tick(t) {
+      const go = t * 5;
+      for (const g of gates) g.position.z = ((g.userData.z + go) % 63) - 60;
+      for (const m of lamps) m.position.set(m.userData.x, 0.2 + Math.sin(t * 1.3 + m.userData.ph) * 0.12, ((m.userData.z + go) % 63) - 60);
+      wet.userData.fall(t, -1.2, -0.2);
+      cam.position.set(Math.sin(t * 0.33) * 0.7, 0.7 + Math.sin(t * 0.21) * 0.25, 2); cam.lookAt(Math.sin(t * 0.17) * 0.6, 3 + Math.sin(t * 0.13) * 0.5, -30); cam.rotation.z = Math.sin(t * 0.29) * 0.03;
+    } };
+  },
+  tunnel(T, r, fx) {                                   // falling through a data tunnel of turning hexagons
+    const s = new T.Scene(), cam = new T.PerspectiveCamera(74, 1, 0.1, 60), hoops = [], bits = [];
+    s.fog = new T.Fog(0x000000, 4, 38);
+    const wall = new T.Mesh(new T.CylinderGeometry(3.3, 3.3, 46, 6, 1, true), fx.stream(36, 2.2)); wall.rotation.x = Math.PI / 2; wall.position.z = -20; s.add(wall);
+    for (let k = 0; k < 30; k++) { const m = new T.Mesh(new T.TorusGeometry(2.3, 0.07, 4, 6), new T.MeshBasicMaterial({ color: HUE[k % 4] })); m.userData.z = k * 1.4; hoops.push(m); s.add(m); }
+    for (let k = 0; k < 40; k++) { const m = new T.Mesh(new T.BoxGeometry(0.12, 0.12, 0.5 + r() * 1.2), new T.MeshBasicMaterial({ color: HUE[k % 4] })); const a = r() * 6.283, d = 0.6 + r() * 1.4; m.userData = { x: Math.cos(a) * d, y: Math.sin(a) * d, z: r() * 42, v: 1 + r() * 2 }; bits.push(m); s.add(m); }
+    const core = new T.Mesh(new T.CircleGeometry(1.1, 6), fx.sun(0xff2fb4, 0xffe14a)); core.position.z = -41; s.add(core);
+    return { scene: s, camera: cam, tick(t) {
+      const go = t * 7;
+      for (const m of hoops) { const z = ((m.userData.z + go) % 42) - 40; m.position.set(Math.sin(z * 0.12 + t * 0.5) * 0.7, Math.cos(z * 0.1 + t * 0.4) * 0.5, z); m.rotation.z = z * 0.11 + t * 0.4; }
+      for (const m of bits) m.position.set(m.userData.x, m.userData.y, ((m.userData.z + go * m.userData.v) % 42) - 40);
+      wall.rotation.y = t * 0.1;
+      cam.position.set(0, 0, 1.5); cam.rotation.set(Math.sin(t * 0.3) * 0.06, Math.sin(t * 0.23) * 0.08, t * 0.12);
+    } };
+  },
+  globe(T, r, fx) {                                    // a world of light, its rings and its traffic
+    const s = new T.Scene(), cam = new T.PerspectiveCamera(46, 1, 0.1, 50), rings = [], sats = [];
+    const ball = new T.Group(); ball.add(new T.Mesh(new T.IcosahedronGeometry(1.58, 4), fx.rim(0x22e3ff, 0xff2fb4)));
+    ball.add(new T.LineSegments(new T.WireframeGeometry(new T.IcosahedronGeometry(1.6, 2)), new T.LineBasicMaterial({ color: 0x22e3ff })));
+    for (let k = 0; k < 22; k++) { const m = new T.Mesh(new T.BoxGeometry(0.07, 0.07, 0.2 + r() * 0.6), new T.MeshBasicMaterial({ color: 0xffe14a })); const v = new T.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize(); m.position.copy(v.multiplyScalar(1.7)); m.lookAt(0, 0, 0); ball.add(m); }
+    s.add(ball);
+    [[2.5, 0xff2fb4, 1.1, 0.3], [2.9, 0xffe14a, -0.5, 0.9], [3.3, 0x8a5cff, 0.4, -0.7]].forEach(q => { const m = new T.Mesh(new T.TorusGeometry(q[0], 0.035, 6, 72), new T.MeshBasicMaterial({ color: q[1] })); m.rotation.set(q[2], q[3], 0); rings.push(m); s.add(m); });
+    for (let k = 0; k < 5; k++) { const m = neonBox(T, 0.22, 0.22, 0.22, HUE[k % 4]); m.userData = { r: 2.1 + k * 0.32, v: 0.5 + r() * 0.6, tilt: r() * 2 - 1 }; sats.push(m); s.add(m); }
+    const stars = []; for (let k = 0; k < 90; k++) { const a = r() * 6.283, y = (r() - 0.5) * 22, d = 9 + r() * 6; stars.push(Math.cos(a) * d, y, Math.sin(a) * d - 6, Math.cos(a) * d + 0.09, y, Math.sin(a) * d - 6); }
+    const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.Float32BufferAttribute(stars, 3)); s.add(new T.LineSegments(sg, new T.LineBasicMaterial({ color: 0x8a5cff })));
+    return { scene: s, camera: cam, tick(t) {
+      ball.rotation.y = t * 0.3; ball.rotation.x = Math.sin(t * 0.17) * 0.3;
+      rings.forEach((m, k) => { m.rotation.z = t * (0.2 + k * 0.12); });
+      sats.forEach(m => { const a = t * m.userData.v; m.position.set(Math.cos(a) * m.userData.r, Math.sin(a) * m.userData.r * m.userData.tilt, Math.sin(a) * m.userData.r); m.rotation.set(a, a * 1.3, 0); });
+      cam.position.set(Math.sin(t * 0.15) * 2, 1.2, 9.5); cam.lookAt(0, 0, 0);
+    } };
+  },
+};
+function S_YELLOW(fx) { const S = live.S; return S.color(0xffe14a).mul(S.float(0.55).add(S.sin(fx.uT.mul(3)).mul(0.2))); }
+function liveKey() { const s = SAMPLES[Math.max(0, opts.sample) % SAMPLES.length]; return !onUpload() && opts.live === 'on' && s[2] && live.ren ? s[2] : ''; }
+function liveOn() { return eff('scene') === 'studio' && !!liveKey(); }
+function liveFail(e) { live.why = String((e && e.message) || e).slice(0, 90); live.ren = null; live.made = null; live.busy = false; live.buf = null; live.cell = null; live.gpuOk = false; live.reading = false; live.probing = false; }
+function liveReset() {                                // forget three.js entirely; loadThree starts it again
+  live.gen++;                                          // a load still on its way is no longer wanted
+  Object.assign(live, { ren: null, asked: null, made: null, rt: null, buf: null, busy: false, pending: null, key: '', w: 0, h: 0, shared: false, rs: '', cell: null, gpuOk: false, gpuOff: '', reading: false, probing: false, cellBuf: null, chain: Promise.resolve() });
+}
+const GAMMA = Uint8Array.from({ length: 256 }, (_, v) => Math.round(Math.max(0, 255 * Math.pow(v / 255, 1 / 2.2) - 40) * 255 / 215));   // with a black point, so the faint outer haze of the glow stays empty   // the target holds linear light; the core expects display values
+function thicken(src, W, H, flip) {                   // one-pixel lines would vanish inside a glyph cell: spread every pixel over its neighbours
+  const out = new Uint8ClampedArray(W * H * 4), row = W * 4;
+  for (let y = 0; y < H; y++) {
+    const from = (flip ? H - 1 - y : y) * row, to = y * row, up = y > 0 ? (flip ? row : -row) : 0, dn = y < H - 1 ? (flip ? -row : row) : 0;
+    for (let i = 0; i < row; i += 4) {
+      const a = from + i, l = i >= 4 ? a - 4 : a;
+      for (let c = 0; c < 3; c++) out[to + i + c] = GAMMA[Math.max(src[a + c], src[a + up + c], src[a + dn + c], src[l + c])];
+      out[to + i + 3] = 255;
+    }
+  }
+  return out;
+}
+function liveRead(rt, W, H) {                         // read-backs go one at a time, and none may hang: overlapping reads on three.js's WebGL path can leave one unanswered
+  const r3 = live.ren, run = () => new Promise((ok, no) => {
+    const timer = setTimeout(() => no(new Error('the read-back timed out')), 4000);
+    r3.readRenderTargetPixelsAsync(rt, 0, 0, W, H).then(v => { clearTimeout(timer); ok(v); }, e => { clearTimeout(timer); no(e || new Error('the read-back failed')); });
+  });
+  const p = live.chain.then(run, run); live.chain = p.catch(() => {}); return p;
+}
+function liveSize(W, H) { if (live.rs !== W + 'x' + H) { live.ren.setSize(W, H, false); live.rs = W + 'x' + H; } }
+function liveStage(shape) {                            // the scene for the picture on show, its camera fitted to this screen, its clock set to now
+  const key = liveKey(), T = live.T;
+  if (live.key !== key || !live.made) {
+    if (live.made) { if (live.made.pipe) live.made.pipe.dispose(); live.made.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+    live.made = LIVE[key](T, rng32(opts.seed), live.fx); live.key = key; live.buf = null;
+    if (live.bloom && opts.glow3d !== 'off') {         // neon glow: bright parts bleed into their surroundings, which the glyphs pick up as a soft halo
+      const pipe = new T.RenderPipeline(live.ren), shot = live.S.pass(live.made.scene, live.made.camera).getTextureNode('output');
+      pipe.outputColorTransform = false;               // the target stays in linear light, as it does without the pass
+      pipe.outputNode = shot.add(live.bloom(shot, 0.36, 0.2, 0.34)); live.made.pipe = pipe;
+    }
+  }
+  const cam = live.made.camera;
+  if (!cam.userData.fov) cam.userData.fov = cam.fov;
+  cam.fov = Math.min(110, cam.userData.fov * (shape < 1 ? 1 + (1 - shape) * 0.9 : 1));   // a tall screen needs a wider lens to keep the scene in frame
+  cam.aspect = shape; cam.updateProjectionMatrix();
+  const now = eng && eng.t ? eng.t * (opts.current / 100) : 0;
+  live.fx.uT.value = now; live.made.tick(now);
+}
+function liveDraw(target) { live.ren.setRenderTarget(target); if (live.made.pipe) live.made.pipe.render(); else live.ren.render(live.made.scene, live.made.camera); live.ren.setRenderTarget(null); }
+function liveKick(W, H, shape) {                      // the core's path: draw the scene off screen and ask for its pixels; they arrive a frame later
+  if (live.busy || !live.ren) return live.pending || Promise.resolve();
+  const T = live.T;
+  try {
+    liveStage(shape);
+    if (live.w !== W || live.h !== H || !live.rt) { if (live.rt) live.rt.dispose(); live.rt = new T.RenderTarget(W, H); live.w = W; live.h = H; live.buf = null; }
+    liveSize(W, H); liveDraw(live.rt);
+    live.busy = true;
+    const want = live.key + W + 'x' + H, r3 = live.ren;
+    live.pending = liveRead(live.rt, W, H).then(px => {
+      if (live.ren !== r3) return;                      // that renderer has been replaced since; its answer is no longer wanted
+      live.busy = false;
+      if (want === live.key + live.w + 'x' + live.h) { live.buf = thicken(px, W, H, live.backend !== 'WebGPU'); live.fresh = true; }
+    }, e => { if (live.ren === r3) liveFail(e); });
+  } catch (e) { liveFail(e); live.pending = Promise.resolve(); }
+  return live.pending;
+}
+
+/* ---------- glyph conversion on the GPU ----------
+   The core's path reads the whole rendered scene back (two by four pixels a cell), thickens it and hands it to the
+   Rust core. This path keeps the picture on the GPU instead: one more pass, a fragment for every glyph cell, measures
+   six tones inside the cell, picks its glyph and colour, and writes them into a grid one texel a cell. It is a render
+   pass, not a compute shader, so it runs on WebGPU and WebGL 2 alike.
+     direct: three.js shares the page renderer's WebGPU device, so that grid is drawn as it is. Nothing is read back.
+     cells:  any other pairing reads back only the grid, an eighth of the bytes, and skips the core's conversion.
+   The glyph is the exact nearest of all 94 shapes, searched in the shader, where the core uses a 4096-entry table. */
+function gpuTier() {
+  if (!ready || !liveOn() || opts.gpu3d === 'off' || !live.gpuOk || live.gpuOff) return '';
+  if (opts.match === 'live' || +eff('pa') > 2 || performance.now() < live.rippleUntil) return '';   // RuVector fit, glitch, rain and ripples belong to the core
+  const plain = opts.glyphs === 'classic' && !opts.trails && opts.mirror === 'off';                  // the glyph effects work on a grid in memory
+  return live.shared && ren.kind === 'webgpu' && plain ? 'direct' : 'cells';
+}
+function gpuVecs(g) {                                  // the six-part ink of every glyph, as a 95 by 2 texture
+  const d = g.vt.image.data;
+  for (let k = 0; k < 95; k++) for (let n = 0; n < 6; n++) d[((n < 3 ? 0 : 95) + k) * 4 + (n % 3)] = Math.round(255 * Math.min(1, shape.vecs[k * 6 + n]));
+  g.vt.needsUpdate = true; g.inked = shape.stamp;
+}
+function cellShader(S, sceneTex, vecTex, u, C, R) {
+  const { Fn, vec2, vec3, vec4, float, int, ivec2, floor, fract, sin, cos, dot, mix, max, min, pow, clamp, abs, texture, textureLoad, Loop, If, screenCoordinate, select, uniformArray } = S;
+  const LUMA = vec3(0.299, 0.587, 0.114), grid = vec2(C, R);
+  const ramp = uniformArray(Array.from('.,:;-~=+*coxa%#8&@', c => c.charCodeAt(0) - 32), 'float');
+  const rnd = c => fract(sin(dot(c, vec2(127.1, 311.7))).mul(43758.5453));
+  const show = c => max(pow(clamp(c, 0, 1), vec3(1 / 2.2)).sub(40 / 255), 0).mul(255 / 215);           // linear light to display, with the same black point as the core's path
+  const tap = (o, q) => { const p = o.add(vec2((0.25 + 0.5 * (q % 2)) / C, (1 + 2 * (q >> 1)) / 6 / R)); return show(texture(sceneTex, p).rgb); };
+  const grade = t => { const g = clamp(t.mul(u.gain).sub(0.5).mul(u.contrast).add(0.5), 0, 1); return select(u.accent.equal(4), float(1).sub(g), g); };
+  const toneAt = o => { let sum = float(0), top = float(0); for (let q = 0; q < 6; q++) { const l = dot(tap(o, q), LUMA); sum = sum.add(l); top = max(top, l); } return grade(mix(sum.div(6), top, 0.6)); };
+  return Fn(() => {
+    const px = floor(screenCoordinate.xy), id = vec2(px.x, select(u.flip.greaterThan(0.5), float(R - 1).sub(px.y), px.y)).toVar();
+    const uv0 = id.add(0.5).div(grid), t = u.clock;
+    const drift = uv0.sub(0.5).div(sin(t.mul(0.21)).mul(0.05).add(1.13)).add(0.5).add(vec2(sin(t.mul(0.13)).mul(0.035), cos(t.mul(0.17)).mul(0.03)));
+    const wave = uv0.add(vec2(sin(uv0.y.mul(11).add(t.mul(1.4))).mul(0.010).add(sin(uv0.y.mul(27).sub(t.mul(2.3))).mul(0.005)), cos(uv0.x.mul(9).add(t.mul(1.1))).mul(0.008)));
+    const o = select(u.mode.equal(1), drift, select(u.mode.equal(2), wave, uv0)).sub(vec2(0.5 / C, 0.5 / R)).toVar();   // the cell's top-left corner in the picture
+    const cs = [0, 1, 2, 3, 4, 5].map(q => tap(o, q).toVar()), ts = cs.map(c => grade(dot(c, LUMA)).toVar());
+    const sum = ts.reduce((a, b) => a.add(b)), top = ts.reduce((a, b) => max(a, b)), low = ts.reduce((a, b) => min(a, b));
+    const l0 = mix(sum.div(6), top, 0.6), l = select(u.accent.equal(3), floor(l0.mul(4.999)).div(4), l0).toVar();
+    // the exact nearest glyph shape: every one of the 94 is tried
+    const tA = vec3(ts[0], ts[1], ts[2]), tB = vec3(ts[3], ts[4], ts[5]), best = float(1e9).toVar(), pick = float(0).toVar();
+    Loop({ start: int(1), end: int(95), type: 'int', condition: '<' }, ({ i }) => {
+      const da = textureLoad(vecTex, ivec2(i, int(0))).xyz.sub(tA), db = textureLoad(vecTex, ivec2(i, int(1))).xyz.sub(tB), d = dot(da, da).add(dot(db, db));
+      If(d.lessThan(best), () => { best.assign(d); pick.assign(float(i)); });
+    });
+    const shaped = top.sub(low).greaterThanEqual(0.42).and(u.shape.greaterThan(0.5));
+    // contour strokes, from the tones of the eight cells around this one
+    const n = (dx, dy) => toneAt(o.add(vec2(dx / C, dy / R)));
+    const e = n(1, 0), w = n(-1, 0), s = n(0, 1), nn = n(0, -1), ne = n(1, -1), nw = n(-1, -1), se = n(1, 1), sw = n(-1, 1);
+    const gx = e.sub(w).mul(0.5).add(ne.sub(nw).add(se).sub(sw).mul(0.25)).toVar(), gy = s.sub(nn).mul(0.5).add(sw.sub(nw).add(se).sub(ne).mul(0.25)).toVar();
+    const thr = select(u.edge.equal(1), float(0.26), select(u.edge.equal(2), float(0.13), float(9)));
+    const inner = id.x.greaterThan(0.5).and(id.x.lessThan(C - 1.5)).and(id.y.greaterThan(0.5)).and(id.y.lessThan(R - 1.5));
+    const edged = gx.mul(gx).add(gy.mul(gy)).greaterThan(thr.mul(thr)).and(inner).and(shaped.not());
+    const dx = gy.mul(-R), dy = gx.mul(C).div(u.aspect), ax = abs(dx), ay = abs(dy);
+    const stroke = select(ay.lessThan(ax.mul(0.404)), float(13), select(ay.greaterThan(ax.mul(3.49)), float(92), select(dx.mul(dy).lessThan(0), float(15), float(60))));
+    const v = clamp(l.add(rnd(id).sub(0.5).mul(0.085)), 0, 1), toned = ramp.element(int(min(floor(pow(v, 0.9).mul(18)), 17)));
+    const glyph = select(shaped, pick, select(edged, stroke, toned)), k = select(edged, min(l.add(0.22), 1), l);
+    // colour: the cell's own hue at full strength, scaled by its tone
+    const mean = cs.reduce((a, b) => a.add(b)).div(6), m = max(mean.r, max(mean.g, mean.b)), hue0 = select(m.lessThan(10 / 255), vec3(1), mean.div(max(m, 1e-4)));
+    const grey = dot(hue0, vec3(1 / 3)), viv = clamp(vec3(grey).add(hue0.sub(grey).mul(1.7)), 0, 1), vmax = max(max(viv.r, max(viv.g, viv.b)), 1e-3);
+    const hue = select(u.accent.equal(1), viv.div(vmax), select(u.accent.equal(2), vec3(0.886, 0.925, 1), select(u.accent.equal(3), floor(hue0.mul(2).add(0.5)).div(2), hue0)));
+    const lit = hue.mul(pow(k, 0.8).mul(0.74).add(0.26));
+    return select(l.lessThan(0.055), vec4(0), vec4(lit, glyph.div(255)));
+  })();
+}
+function gpuBuild() {
+  const T = live.T, S = live.S, old = live.cell;
+  if (old) { old.scene.dispose(); old.rt.dispose(); old.mat.dispose(); old.vt.dispose(); }
+  const k = live.k;                                                        // 2: four by six pixels a cell, each tone an exact two-by-two average. 1: two by three, one pixel a tone, for GPUs that fall behind
+  const scene = new T.RenderTarget(cols * 2 * k, rows * 3 * k);
+  const rt = new T.RenderTarget(cols, rows, { depthBuffer: false, magFilter: T.NearestFilter, minFilter: T.NearestFilter });
+  const vt = new T.DataTexture(new Uint8Array(95 * 2 * 4), 95, 2); vt.magFilter = vt.minFilter = T.NearestFilter;
+  const u = { clock: live.fx.uT, gain: S.uniform(1), contrast: S.uniform(1), accent: S.uniform(0), mode: S.uniform(0), edge: S.uniform(0), shape: S.uniform(1), flip: S.uniform(0), aspect: S.uniform(1) };
+  const mat = new T.NodeMaterial(); mat.fragmentNode = cellShader(S, scene.texture, vt, u, cols, rows); mat.transparent = true; mat.blending = T.NoBlending; mat.depthTest = false; mat.depthWrite = false;
+  live.cell = { cols, rows, k, scene, rt, vt, u, mat, quad: new T.QuadMesh(mat), inked: -1 };
+}
+function gpuDraw() {                                   // scene, then cells; both stay on the GPU
+  if (!live.cell || live.cell.cols !== cols || live.cell.rows !== rows || live.cell.k !== live.k) gpuBuild();
+  const g = live.cell, u = g.u, shapeR = (cols * cw) / (rows * ch);
+  if (g.inked !== shape.stamp) gpuVecs(g);
+  liveStage(shapeR); liveSize(cols * 2 * g.k, rows * 3 * g.k);
+  u.gain.value = Math.pow(2, Math.max(-1.5, Math.min(1.5, opts.exposure / 100 * 1.5))); u.contrast.value = Math.max(0.4, Math.min(2.5, opts.contrast / 100));
+  u.accent.value = +eff('pc'); u.mode.value = +eff('pa'); u.edge.value = +eff('pb'); u.shape.value = opts.match === 'tone' ? 0 : 1; u.aspect.value = shapeR;
+  u.flip.value = live.backend === 'WebGPU' ? 0 : 1;
+  liveDraw(g.scene);
+  live.ren.setRenderTarget(g.rt); g.quad.render(live.ren); live.ren.setRenderTarget(null);
+}
+function gpuTexture() { const d = live.ren.backend.get(live.cell.rt.texture); return d && d.texture; }
+function gpuRead(show) {                               // fetch the cell grid: every frame on the cells tier, now and then on the direct one (for the counters and Copy)
+  if (live.reading || !live.ren) return Promise.resolve(false);
+  live.reading = true; live.readAt = performance.now();
+  const g = live.cell, n = g.cols * g.rows * 4, r3 = live.ren;
+  return liveRead(g.rt, g.cols, g.rows).then(px => {
+    if (live.ren !== r3) return false;                  // that renderer has been replaced since
+    live.reading = false;
+    if (g !== live.cell || g.cols !== cols || g.rows !== rows || px.length < n) return false;
+    if (!live.cellBuf || live.cellBuf.length !== n) live.cellBuf = new Uint8Array(n);
+    live.cellBuf.set(px.subarray(0, n));
+    let count = 0; for (let o = 3; o < n; o += 4) if (live.cellBuf[o]) count++;
+    live.gpuGlyphs = count;
+    if (show && gpuTier() === 'cells') { FX.last = post(live.cellBuf); ren.draw(FX.last); }
+    else if (gpuTier() === 'direct') FX.last = live.cellBuf;   // what Copy and the counters read; it trails the screen by under half a second
+    return true;
+  }, e => { if (live.ren === r3) { live.reading = false; live.gpuOff = String((e && e.message) || e).slice(0, 90); } return false; });
+}
+function gpuFrame(tier) {
+  try {
+    if (tier === 'direct') {
+      if (ren.busy >= 2) return;                        // the GPU is still on earlier frames: wait, do not queue more behind them
+      gpuDraw(); const tex = gpuTexture();
+      if (!tex) { live.gpuOff = 'the cell grid has no GPU texture'; return; }
+      ren.draw(null, tex);
+      if (performance.now() - live.readAt > 400) gpuRead(false);   // the counters and Copy want the grid now and then
+    } else if (!live.reading) { gpuDraw(); gpuRead(true); }
+  } catch (e) { live.gpuOff = String((e && e.message) || e).slice(0, 90); queue(() => { rebuild(); syncUI(); }); }
+}
+async function gpuNow() {                              // one whole GPU frame with its grid fetched: for Save, for Copy and for the checks
+  if (!live.gpuOk || live.gpuOff || !liveOn()) return '';
+  while (live.reading) await new Promise(r => setTimeout(r, 4));
+  const tier = gpuTier();
+  gpuDraw(); if (!(await gpuRead(false))) return '';
+  if (tier === 'direct') { ren.draw(null, gpuTexture()); FX.last = live.cellBuf; }
+  else if (tier === 'cells') { FX.last = post(live.cellBuf); ren.draw(FX.last); }
+  return tier || 'probe';
+}
+async function gpuProbe() {                            // prove the pass on this GPU before trusting it with the screen: draw one grid, read it, check it
+  if (live.probing || !live.ren || !ready || !cols) return;
+  const r3 = live.ren;
+  live.probing = true; live.gpuOk = false; live.gpuOff = '';
+  const key = SAMPLES.find(q => q[2])[2], dev = live.ren.backend && live.ren.backend.device;
+  try {
+    if (dev && dev.pushErrorScope) dev.pushErrorScope('validation');   // on a shared device a bad shader must not take the page's renderer down with it
+    let bad = null;
+    try {
+      const on = liveKey() || key;
+      live.made = LIVE[on](live.T, rng32(opts.seed), live.fx); live.key = on; live.probeScene = true;   // a bare scene, no glow: the probe is about the cell pass
+      if (!live.cell || live.cell.cols !== cols || live.cell.rows !== rows) gpuBuild();
+      const g = live.cell, u = g.u; gpuVecs(g);
+      live.fx.uT.value = 3; live.made.tick(3); liveSize(cols * 2 * g.k, rows * 3 * g.k);
+      u.flip.value = live.backend === 'WebGPU' ? 0 : 1; u.edge.value = 0; u.mode.value = 0; u.accent.value = 0; u.shape.value = 1; u.aspect.value = (cols * cw) / (rows * ch);
+      live.ren.setRenderTarget(g.scene); live.ren.render(live.made.scene, live.made.camera);
+      live.ren.setRenderTarget(g.rt); g.quad.render(live.ren); live.ren.setRenderTarget(null);
+      const px = await liveRead(g.rt, g.cols, g.rows);
+      let ink = 0, wrong = 0; for (let o = 3; o < g.cols * g.rows * 4; o += 4) { if (px[o]) ink++; if (px[o] > 94) wrong++; }
+      if (wrong) bad = 'the pass wrote ' + wrong + ' glyph codes out of range'; else if (ink < 20) bad = 'the pass drew an empty grid';
+    } catch (e) { bad = String((e && e.message) || e); }
+    const err = dev && dev.popErrorScope ? await dev.popErrorScope() : null;
+    if (err) bad = err.message;
+    if (live.probeScene) { live.made = null; live.key = ''; live.probeScene = false; }   // the real scene, with its glow, is built by the first frame
+    if (live.ren !== r3) { live.probing = false; return; }   // replaced while the probe ran: the new renderer runs its own
+    if (bad) live.gpuOff = String(bad).slice(0, 90); else live.gpuOk = true;
+  } catch (e) { if (live.ren === r3) live.gpuOff = String((e && e.message) || e).slice(0, 90); }
+  live.probing = false;
+}
+function livePixels(W, H, shape) {
+  liveKick(W, H, shape);
+  if (!live.ren) return null;
+  return live.buf && live.buf.length === W * H * 4 ? { w: W, h: H, data: live.buf } : null;
+}
+function liveFrame(tier) {
+  if (!liveOn() || tier) return;
+  const W = Math.min(2048, cols * 2), H = Math.min(2048, rows * 4);
+  if (live.fresh && live.buf && live.buf.length === W * H * 4) { live.fresh = false; eng.frame({ w: W, h: H, data: live.buf }); }
+  liveKick(W, H, (cols * cw) / (rows * ch));
+  if (!live.ren) queue(() => { rebuild(); syncUI(); toast('The 3D picture stopped, so its drawing is shown.'); });
+}
+async function liveNow() {                            // for checks: one whole frame of the 3D picture, by whichever path is in use
+  if (!liveOn()) return false;
+  if (live.probing) { while (live.probing) await new Promise(r => setTimeout(r, 4)); }
+  if (gpuTier()) return !!(await gpuNow());
+  await (live.pending || Promise.resolve()); live.busy = false;
+  await liveKick(Math.min(2048, cols * 2), Math.min(2048, rows * 4), (cols * cw) / (rows * ch));
+  liveFrame(); await live.pending; refresh();
+  return !!live.buf;
+}
+
+/* ---------- vector stores: ruvector matches glyph shapes, rvlite remembers styles ----------
+   Both are WebAssembly builds fetched from beside the page the first time they are wanted. Where they
+   cannot load (WebAssembly blocked, or the files missing) the same answers come from a plain scan in
+   JavaScript, so nothing is ever switched off. */
+const rv = { vec: null, lite: null, why: '', asked: null };
+function loadStores() {
+  if (rv.asked) return rv.asked;
+  const open = async (make, file) => {
+    const r = await fetch(file);
+    if (!r.ok) throw new Error(file + ' answered ' + r.status);
+    const glue = make(); await glue.load({ module_or_path: await r.arrayBuffer() });
+    return glue;
+  };
+  const say = e => { rv.why = String((e && e.message) || e).slice(0, 90); };
+  rv.asked = Promise.all([
+    open(RuvectorGlue, 'rv/ruvector.wasm').then(g => { rv.vec = g; }, say),
+    open(RvliteGlue, 'rv/rvlite.wasm').then(g => { rv.lite = g; }, say),
+  ]).then(() => { shape.table = null; shape.dbStamp = -1; styles.db = null; });
+  return rv.asked;
+}
+/* Shape matching. Each glyph is described by how its ink sits in six parts of the cell (two across, three down).
+   The core reads six tones from the same six parts of every picture cell and looks the answer up in a
+   4096-entry table, one entry per pattern, so the nearest-glyph search runs once per font, not once per cell. */
+const shape = { vecs: new Float32Array(95 * 6), table: null, by: '', stamp: 0, db: null, dbStamp: -1 };
+function shapeTable() {
+  if (shape.table) return shape.table;
+  const lut = new Uint8Array(4096), q = new Float32Array(6);
+  let db = null;
+  if (rv.vec) {
+    try {
+      db = new rv.vec.VectorDB(6, 'euclidean', true);
+      for (let g = 0; g < 95; g++) db.insert(shape.vecs.slice(g * 6, g * 6 + 6), String(g), null);
+    } catch (e) { db = null; }
+  }
+  for (let k = 0; k < 4096; k++) {
+    for (let n = 0; n < 6; n++) q[n] = ((k >> (2 * n)) & 3) / 3;
+    let best = -1;
+    if (db) {
+      try { const hit = db.search(q, 1, null); if (hit.length) { best = +hit[0].id; for (const h of hit) h.free(); } } catch (e) { best = -1; }
+    }
+    if (best < 0) {                                   // the same nearest-neighbour question, answered by scanning all 95
+      let bd = 1e9;
+      for (let g = 0; g < 95; g++) { let d = 0; for (let n = 0; n < 6; n++) { const e = shape.vecs[g * 6 + n] - q[n]; d += e * e; } if (d < bd) { bd = d; best = g; } }
+    }
+    lut[k] = best;
+  }
+  shape.by = db ? 'ruvector ' + rv.vec.version() + (rv.vec.hnswAvailable() ? ' (HNSW)' : '') : 'built-in scan';
+  if (db) try { db.free(); } catch (e) { /* already gone */ }
+  shape.table = lut;
+  return lut;
+}
+function applyShape() {
+  if (!eng || eff('scene') !== 'studio') return;
+  const exact = opts.match === 'shape' && eng.exact(shape.vecs);   // every structured cell against all 94 shapes, inside the core
+  if (!exact) eng.exact(null);
+  eng.shape(opts.match === 'table' || (opts.match === 'shape' && !exact) ? shapeTable() : null);
+  eng.set(6, opts.match === 'live' ? 1 : 0);          // RuVector fit: the core hands over every cell's tones and the search runs each frame
+}
+/* ---------- exact glyph fit, searched every frame ----------
+   The table above answers "which glyph is nearest" for 4096 coarse tone patterns, once. RuVector fit asks the real
+   question for every structured cell of every frame: the core hands over the six tones it measured, the index returns
+   the nearest of the 94 shapes. It is the same answer the GPU pass computes in its shader; this is the CPU route. */
+const fit = { ms: 0, cells: 0, by: '', last: null };
+function shapeDb() {
+  if (shape.db && shape.dbStamp === shape.stamp) return shape.db;
+  if (shape.db) { try { shape.db.free(); } catch (e) { /* already gone */ } shape.db = null; }
+  if (rv.vec) {
+    try { const db = new rv.vec.VectorDB(6, 'euclidean', true); for (let g = 1; g < 95; g++) db.insert(shape.vecs.slice(g * 6, g * 6 + 6), String(g), null); shape.db = db; shape.dbStamp = shape.stamp; }
+    catch (e) { shape.db = null; }
+  }
+  return shape.db;
+}
+function scanGlyph(q, o) {                              // the nearest shape by trying all 94
+  let best = 1, bd = 1e9;
+  for (let g = 1; g < 95; g++) { let d = 0; for (let n = 0; n < 6; n++) { const e = shape.vecs[g * 6 + n] - q[o + n]; d += e * e; } if (d < bd) { bd = d; best = g; } }
+  return best;
+}
+function searchGlyph(db, q) { const hit = db.search(q, 1, null); let id = 0; if (hit.length) { id = +hit[0].id; for (const h of hit) h.free(); } return id; }
+const fitQ = new Float32Array(6);
+function liveMatch() {
+  const p = eng.probe; if (!p) return;
+  const c = eng.cells, db = shapeDb(), t0 = performance.now();
+  let n = 0;
+  for (let i = 0, e = cols * rows; i < e; i++) {
+    const o = i * 8; if (!p[o + 6]) continue;
+    for (let k = 0; k < 6; k++) fitQ[k] = p[o + k] / 255;
+    let g = 0;
+    if (db) { try { g = searchGlyph(db, fitQ); } catch (err) { g = 0; } }
+    c[i * 4 + 3] = g || scanGlyph(fitQ, 0); n++;
+  }
+  fit.ms += (performance.now() - t0 - fit.ms) * (fit.ms ? 0.15 : 1); fit.cells = n; fit.by = db ? 'ruvector' : 'scan';
+}
+/* The measurement behind the choice of matcher and of path, run on this device against the picture on show. */
+async function bench() {
+  if (eff('scene') !== 'studio') return null;
+  const med = a => a.slice().sort((x, y) => x - y)[a.length >> 1], r2 = v => Math.round(v * 100) / 100;
+  const out = { grid: cols + 'x' + rows, cells: cols * rows, renderer: ren.kind, gpuScale: live.k, three: live.ren ? live.backend + (live.shared ? ', shared device' : '') : 'off' };
+  const wasRunning = running; running = false;
+  try {
+    // 1. the three matchers on the same cells
+    eng.set(6, 1); eng.shape(null); eng.exact(null);
+    if (liveOn() && live.ren) { const g = opts.gpu3d; opts.gpu3d = 'off'; await liveNow(); opts.gpu3d = g; } else eng.render();
+    const p = eng.probe ? eng.probe.slice() : new Uint8Array(0);
+    applyShape();
+    let n = 0; for (let o = 6; o < p.length; o += 8) if (p[o]) n++;
+    const v = new Float32Array(Math.max(1, n) * 6); let at = 0;
+    for (let o = 0; o < p.length; o += 8) if (p[o + 6]) { for (let k = 0; k < 6; k++) v[at * 6 + k] = p[o + k] / 255; at++; }
+    out.structured = n;
+    const lut = shapeTable(), db = shapeDb(), pickT = new Uint8Array(n), pickS = new Uint8Array(n), pickR = new Uint8Array(n);
+    const runs = (fn, reps) => { const t = []; for (let k = 0; k < reps; k++) { const t0 = performance.now(); fn(); t.push(performance.now() - t0); } return r2(med(t)); };
+    out.tableMs = runs(() => { for (let i = 0; i < n; i++) { let key = 0; for (let q = 0; q < 6; q++) key |= Math.min(3, (v[i * 6 + q] * 3 + 0.5) | 0) << (2 * q); pickT[i] = lut[key]; } }, 9);
+    out.scanMs = runs(() => { for (let i = 0; i < n; i++) pickS[i] = scanGlyph(v, i * 6); }, 5);
+    out.ruvector = !!db;
+    out.ruvectorMs = db ? runs(() => { for (let i = 0; i < n; i++) pickR[i] = searchGlyph(db, v.subarray(i * 6, i * 6 + 6)); }, 3) : null;
+    const dist = (i, g) => { let d = 0; for (let k = 0; k < 6; k++) { const e = shape.vecs[g * 6 + k] - v[i * 6 + k]; d += e * e; } return d; };
+    let dT = 0, dS = 0, same = 0, sameR = 0, miss = 0;
+    for (let i = 0; i < n; i++) { if (!pickT[i]) { miss++; pickT[i] = 1; } dT += dist(i, pickT[i]); dS += dist(i, pickS[i]); if (pickT[i] === pickS[i]) same++; if (db && pickR[i] === pickS[i]) sameR++; }
+    out.tableAgrees = n ? r2(100 * same / n) : 100;                    // % of cells where the table picks the exact nearest glyph
+    out.tableError = dS > 0 ? r2(100 * (dT - dS) / dS) : 0;           // % more shape error than the exact answer leaves
+    out.ruvectorAgrees = db && n ? r2(100 * sameR / n) : null;         // % of cells where the index returns the true nearest
+    // 2. whole frames by each path, same scene, clock stepped between frames
+    if (liveOn() && live.ren) {
+      const frames = async (fn, count) => { const t0 = performance.now(); let k = 0; while (k < count && (k < 3 || performance.now() - t0 < 700)) { eng.step(STEP); await fn(); k++; } if (ren.idle) await ren.idle(); return r2((performance.now() - t0) / k); };   // at least three frames, then as many as fit in 0.7 s
+      const g = opts.gpu3d, m = opts.match;
+      opts.gpu3d = 'off'; opts.match = 'shape'; applyShape(); await liveNow(); out.coreFrameMs = await frames(liveNow, 20);
+      opts.match = 'live'; applyShape(); await liveNow(); out.coreRuvectorFrameMs = await frames(liveNow, 8);
+      opts.match = m; applyShape(); opts.gpu3d = 'on';
+      if (live.gpuOk && !live.gpuOff && opts.match !== 'live') {
+        out.gpuCellsFrameMs = await frames(async () => { gpuDraw(); await gpuRead(false); FX.last = post(live.cellBuf); ren.draw(FX.last); }, 20);
+        const direct = async () => { gpuDraw(); ren.draw(null, gpuTexture()); await ren.idle(); };
+        if (live.shared && ren.kind === 'webgpu') out.gpuDirectFrameMs = await frames(direct, 20);
+        const k = live.k; live.k = k === 2 ? 1 : 2;      // and the other scene scale, for the comparison
+        out[k === 2 ? 'gpuHalfScaleFrameMs' : 'gpuFullScaleFrameMs'] = await frames(live.shared && ren.kind === 'webgpu' ? direct : async () => { gpuDraw(); await gpuRead(false); FX.last = post(live.cellBuf); ren.draw(FX.last); }, 20);
+        live.k = k;
+      }
+      out.presentMs = await frames(async () => { ren.draw(FX.last || eng.cells); if (ren.idle) await ren.idle(); else await new Promise(r => setTimeout(r, 0)); }, 20);   // putting a finished grid on screen: every path pays this
+      opts.gpu3d = g; opts.match = m; applyShape();
+    }
+  } finally { running = wasRunning; }
+  fit.last = out;
+  return out;
+}
+/* Style memory. A style is a set of options filed under a description of the picture it was made on: eight numbers
+   for brightness, contrast, colour and detail. Match style asks for the styles whose pictures were most like this one. */
+const STYLE_KEYS = ['look', 'hue', 'cycle', 'back', 'bloom', 'crt', 'glyphs', 'words', 'font', 'trails', 'mirror', 'match'];
+const styles = { own: [], built: null, db: null, at: 0, last: '', by: '' };
+function describe(cv) {                               // eight numbers about a picture, each roughly -1 to 1
+  const n = 32, c = document.createElement('canvas'); c.width = n; c.height = n;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#000'; x.fillRect(0, 0, n, n); x.drawImage(cv, 0, 0, n, n);
+  const d = x.getImageData(0, 0, n, n).data, L = new Float32Array(n * n);
+  let m = 0, sat = 0, warm = 0, dark = 0, bright = 0, mid = 0;
+  for (let i = 0; i < n * n; i++) {
+    const r = d[i * 4] / 255, g = d[i * 4 + 1] / 255, b = d[i * 4 + 2] / 255, l = 0.299 * r + 0.587 * g + 0.114 * b, hi = Math.max(r, g, b);
+    L[i] = l; m += l; sat += hi > 0.02 ? (hi - Math.min(r, g, b)) / hi : 0; warm += r - b;
+    if (l < 0.15) dark++; else if (l > 0.7) bright++; else mid++;
+  }
+  m /= n * n;
+  let sd = 0, edge = 0;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const l = L[j * n + i]; sd += (l - m) * (l - m);
+    if (i + 1 < n && j + 1 < n) edge += Math.abs(L[j * n + i + 1] - l) + Math.abs(L[(j + 1) * n + i] - l);
+  }
+  const k = v => Math.max(-1, Math.min(1, v));
+  return [k(m * 2 - 1), k(Math.sqrt(sd / (n * n)) * 4 - 1), k(sat / (n * n) * 2 - 1), k(warm / (n * n) * 2.5), k(edge / (n * n) * 6 - 1), k(dark / (n * n) * 2 - 1), k(bright / (n * n) * 4 - 1), k(mid / (n * n) * 2 - 1)];
+}
+function styleList() {
+  if (!styles.built) {                                // the demo styles, each filed under the built-in picture it was designed on
+    const vecs = SAMPLES.map(s => { const c = document.createElement('canvas'); c.width = 240; c.height = 320; s[1](c.getContext('2d'), 240, 320); return describe(c); });
+    styles.built = DEMOS.map((d, i) => {
+      const set = Object.assign({}, DEMO_BASE, d); delete set.name; delete set.sample;
+      return { id: 'b' + i, name: d.name, vec: vecs[d.sample].map((v, q) => v + 0.02 * Math.sin(i * 1.7 + q)), set };
+    });
+  }
+  return styles.built.concat(styles.own);
+}
+function styleIndex() {
+  if (styles.db || !rv.lite) return styles.db;
+  try {
+    const db = new rv.lite.RvLite(new rv.lite.RvLiteConfig(8).with_distance_metric('cosine'));
+    for (const s of styleList()) db.insert_with_id(s.id, Float32Array.from(s.vec), {});
+    styles.db = db; styles.by = 'rvlite ' + String(db.get_version()).replace(/^RvLite v?/i, '').split(' ')[0];
+  } catch (e) { styles.db = null; }
+  return styles.db;
+}
+function nearestStyles(v, k) {
+  const list = styleList(), db = styleIndex();
+  if (db) {
+    try { const ids = Array.from(db.search(Float32Array.from(v), k)).map(r => r.id); const hit = ids.map(id => list.find(s => s.id === id)).filter(Boolean); if (hit.length) return hit; } catch (e) { /* fall through to the scan */ }
+  }
+  styles.by = styles.db ? styles.by : 'built-in scan';
+  const cos = s => { let a = 0, b = 0, c = 0; for (let i = 0; i < 8; i++) { a += s.vec[i] * v[i]; b += s.vec[i] * s.vec[i]; c += v[i] * v[i]; } return 1 - a / (Math.sqrt(b * c) || 1); };
+  return list.map(s => [cos(s), s]).sort((p, q) => p[0] - q[0]).slice(0, k).map(p => p[1]);
+}
+function pictureNow() {                                // what Match style looks at; a moving 3D picture is judged by its still drawing, so the answer does not flicker
+  if (onUpload()) return studio.canvas;
+  const c = document.createElement('canvas'); c.width = 240; c.height = 320;
+  SAMPLES[Math.max(0, opts.sample) % SAMPLES.length][1](c.getContext('2d'), 240, 320); return c;
+}
+function loadStyles() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('glyph-reef-styles') || '[]');
+    styles.own = (Array.isArray(raw) ? raw : []).filter(s => s && typeof s.name === 'string' && Array.isArray(s.vec) && s.vec.length === 8 && s.vec.every(Number.isFinite) && s.set && typeof s.set === 'object').slice(0, 40)
+      .map((s, i) => ({ id: 'u' + i, name: s.name.slice(0, 40), vec: s.vec, set: s.set }));
+  } catch (e) { styles.own = []; }
+}
+function keepStyles() { try { localStorage.setItem('glyph-reef-styles', JSON.stringify(styles.own.map(s => ({ name: s.name, vec: s.vec, set: s.set })))); } catch (e) { /* kept for this visit only */ } }
+function wearStyle(set) {                             // put a stored style on, checking every value against the options that exist now
+  const sp = spec(true);
+  for (const k of STYLE_KEYS) {
+    const row = sp.find(r => r.key === k), v = set[k];
+    if (!row || v === undefined) continue;
+    if (row.opts ? row.opts.some(o => o[0] === v) : row.range ? typeof v === 'number' && v >= row.range[0] && v <= row.range[1] : typeof v === 'string') opts[k] = row.text ? cleanWords(v) || opts[k] : v;
+  }
+  for (const [slot, f] of [['sa', 'a'], ['sb', 'b'], ['sc', 'c']]) if (SCENES.studio[f][1].some(o => o[0] === set[slot])) opts[slot].studio = set[slot];
+  if (onUpload() && studio.light) opts.sc.studio = '4';                  // a light picture stays inverted whatever the style says
+  else if (opts.sc.studio === '4') opts.sc.studio = '0';
+}
+function matchStyle() {
+  stopDemo(false);
+  const v = describe(pictureNow()), key = v.map(q => q.toFixed(2)).join(), hits = nearestStyles(v, 3);
+  if (!hits.length) return chain;
+  styles.at = key === styles.last ? (styles.at + 1) % hits.length : 0; styles.last = key;
+  const s = hits[styles.at], was = opts.renderer;
+  undoState = JSON.stringify(opts); opts.scene = 'studio'; wearStyle(s.set);
+  return reapply('Match ' + (styles.at + 1) + '/' + hits.length + ': ' + s.name, was);
+}
+function saveStyle() {
+  if (styles.own.length >= 40) { toast('Forty styles are saved already. Forget some first.'); return chain; }
+  const set = { sa: opts.sa.studio, sb: opts.sb.studio, sc: opts.sc.studio };
+  for (const k of STYLE_KEYS) set[k] = opts[k];
+  const name = 'My style ' + (styles.own.length + 1) + ': ' + (LOOKS[opts.look] ? opts.look : 'natural') + ', ' + opts.glyphs;
+  styles.own.push({ id: 'u' + styles.own.length, name, vec: describe(pictureNow()), set });
+  styles.db = null; styles.last = ''; keepStyles();
+  return queue(() => { syncUI(); toast('Saved "' + name + '" for pictures like this one.'); });
+}
+function forgetStyles() {
+  const n = styles.own.length; styles.own = []; styles.db = null; styles.last = ''; keepStyles();
+  return queue(() => { syncUI(); toast(n ? n + ' saved style' + (n > 1 ? 's' : '') + ' forgotten.' : 'There were no saved styles.'); });
+}
+
+/* ---------- options ---------- */
+function applyUI() {                                 // menu text size and typeface
+  document.documentElement.style.setProperty('--ui', UI_SIZE[opts.ui] || 1);
+  document.documentElement.style.setProperty('--mono', UI_FONT[opts.uifont] || UI_FONT.mono);
+  document.body.classList.toggle('ui-big', opts.ui === 'l' || opts.ui === 'xl');
+  if (typeof arrows === 'function' && $('scenes').children.length) arrows();
+}
+function loadOpts() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('glyph-reef-options') || '{}');
+    if (SCENE_KEYS.indexOf(saved.scene) >= 0) opts.scene = saved.scene;
+    for (const k of SCENE_KEYS) {
+      for (const [slot, field] of [['sa', 'a'], ['sb', 'b'], ['sc', 'c']]) {
+        if (saved[slot] && SCENES[k][field][1].some(o => o[0] === saved[slot][k])) opts[slot][k] = saved[slot][k];
+      }
+    }
+    for (const sp of spec(true)) {
+      const v = saved[sp.key];
+      if (sp.key === 'scene' || sp.key === 'pa' || sp.key === 'pb' || sp.key === 'pc') continue;
+      if (sp.opts && sp.opts.some(o => o[0] === v)) opts[sp.key] = v;
+      if (sp.range && typeof v === 'number' && v >= sp.range[0] && v <= sp.range[1]) opts[sp.key] = v;
+      if (sp.text && typeof v === 'string') opts[sp.key] = cleanWords(v) ? v.slice(0, sp.text) : opts[sp.key];
+    }
+    if (Number.isInteger(saved.seed) && saved.seed > 0) opts.seed = saved.seed;
+    if (Number.isInteger(saved.sample) && saved.sample >= -1 && saved.sample < SAMPLES.length) opts.sample = saved.sample;
+    if (saved.v !== 2) { opts.scene = 'studio'; opts.demo = 'on'; }   // options from before the Studio became the first screen: open there once
+  } catch (e) { /* storage can be missing or blocked; defaults stand */ }
+}
+function saveOpts() { try { localStorage.setItem('glyph-reef-options', JSON.stringify(opts)); } catch (e) { /* not essential */ } }
+const oid = (key, v) => 'o-' + key + '-' + String(v).replace('.', '_');
+let panelKey = '';
+function buildPanel() {
+  const h = [], focused = document.activeElement && document.activeElement.id;
+  panelKey = tab + '/' + eff('scene');
+  for (const sp of spec()) {
+    if (sp.tab !== tab) continue;
+    if (sp.note) {
+      h.push('<p class="fine">' + sp.note + '</p>');
+    } else if (sp.opts) {
+      h.push('<div class="row" role="radiogroup" aria-labelledby="l-' + sp.key + '"><span class="lab" id="l-' + sp.key + '">' + sp.label + '</span><div class="seg">' + sp.opts.map(o =>
+        '<input type="radio" name="' + sp.key + '" id="' + oid(sp.key, o[0]) + '" value="' + o[0] + '"><label for="' + oid(sp.key, o[0]) + '">' + o[1] + '</label>').join('') + '</div></div>');
+    } else if (sp.range) {
+      h.push('<div class="row"><label class="lab" for="o-' + sp.key + '">' + sp.label + '<output id="v-' + sp.key + '" for="o-' + sp.key + '"></output></label>' +
+        '<input type="range" id="o-' + sp.key + '" name="' + sp.key + '" min="' + sp.range[0] + '" max="' + sp.range[1] + '" step="' + sp.range[2] + '"></div>');
+    } else if (sp.text) {
+      h.push('<div class="row"><label class="lab" for="o-' + sp.key + '">' + sp.label + '</label><input type="text" id="o-' + sp.key + '" name="' + sp.key + '" maxlength="' + sp.text +
+        '" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type letters to draw with"></div>');
+    } else {
+      h.push('<div class="row"><span class="lab">' + sp.label + '</span><div class="inline">' + sp.buttons.map(b =>
+        '<button type="button" id="a-' + b[0] + '" data-act="' + b[0] + '">' + b[1] + '</button>').join('') + '<span id="x-' + sp.key + '"></span></div></div>');
+    }
+  }
+  if (tab === 'system') h.push('<p id="note"></p>');
+  panel.innerHTML = h.join('');
+  $('tabs').innerHTML = TABS.map(t => '<button type="button" role="tab" id="t-' + t[0] + '" aria-selected="' + (t[0] === tab) + '" aria-controls="panel">' + t[1] + '</button>').join('');
+  panel.setAttribute('aria-labelledby', 't-' + tab);
+  if (focused && $(focused) && (panel.contains($(focused)) || $('tabs').contains($(focused)))) $(focused).focus();
+}
+function syncUI() {
+  if (panelKey !== tab + '/' + eff('scene')) buildPanel();   // a scene brings its own rows
+  const flat = !ren || ren.kind === 'canvas';
+  const off = {                                         // only what this device truly cannot do is switched off; no scene is ever locked
+    renderer: { webgpu: avail.webgpu === false, webgl: avail.webgl === false },
+    engine: { wasm: avail.wasm === false },
+    density: { '3': flat },
+    crt: { on: flat },
+  };
+  for (const sp of spec()) {
+    if (sp.tab !== tab) continue;
+    if (sp.opts) {
+      for (const o of sp.opts) {
+        const el = $(oid(sp.key, o[0]));
+        el.checked = String(eff(sp.key)) === o[0];
+        el.disabled = !!(off[sp.key] && off[sp.key][o[0]]);
+      }
+    } else if (sp.range) {
+      $('o-' + sp.key).value = opts[sp.key];
+      $('v-' + sp.key).textContent = opts[sp.key] + sp.unit;
+    } else if (sp.text) {
+      if (document.activeElement !== $('o-' + sp.key)) $('o-' + sp.key).value = opts[sp.key];
+    }
+  }
+  if ($('o-bloom')) $('o-bloom').disabled = flat;
+  if ($('x-shuffle')) $('x-shuffle').textContent = 'seed ' + opts.seed;
+  if ($('x-image')) $('x-image').textContent = pictureName();
+  if ($('x-styles')) $('x-styles').textContent = DEMOS.length + ' built in, ' + styles.own.length + ' saved';
+  if ($('a-styleforget')) $('a-styleforget').disabled = !styles.own.length;
+  if ($('a-remove')) $('a-remove').disabled = !studio.canvas;
+  if ($('a-savepng')) { $('a-savepng').disabled = !downloads; $('a-savetxt').disabled = !downloads; }
+  if ($('x-export')) $('x-export').textContent = downloads ? '' : 'Saving files is not offered in this view.';
+  if ($('note')) {
+    const notes = [];
+    if (ren && eng) notes.push('Running ' + ren.label + ' with the ' + eng.label + ' simulation.');
+    if (live.asked && live.ren && eff('scene') === 'studio') {
+      const tier = gpuTier();
+      notes.push(tier === 'direct' ? 'Glyphs for 3D pictures are chosen on the GPU and drawn with no read-back.' : tier === 'cells' ? 'Glyphs for 3D pictures are chosen on the GPU; only the finished grid is read back.'
+        : live.gpuOff ? 'GPU glyph conversion is off here (' + live.gpuOff + '), so the core does it.' : opts.match === 'live' ? 'RuVector fit: ' + fit.cells + ' cells searched a frame in ' + fit.ms.toFixed(1) + ' ms by ' + (fit.by || 'the index') + '.' : 'Glyphs for 3D pictures are chosen by the core.');
+    }
+    if (fit.last) notes.push(benchLine(fit.last));
+    if (live.asked) notes.push(live.ren ? 'Moving 3D pictures are drawn by three.js on ' + live.backend + '.' : 'three.js could not start here' + (live.why ? ' (' + live.why + ')' : '') + ', so those pictures show their still drawings.');
+    if (rv.asked) notes.push(rv.vec && rv.lite ? 'Glyph shapes are indexed by ' + (shape.by || 'ruvector ' + rv.vec.version()) + ' and styles are searched by ' + (styles.by || 'rvlite') + '.' : 'The ruvector and rvlite stores could not load here' + (rv.why ? ' (' + rv.why + ')' : '') + ', so shapes and styles use the built-in scan with the same results.');
+    if (avail.webgpu === false) notes.push('WebGPU is not available in this browser, so bloom uses the lighter WebGL glow.');
+    if (avail.wasm === false) notes.push('This viewer does not allow WebAssembly' + (avail.why ? ' (' + avail.why + ')' : '') + ', so the same simulation runs as JavaScript. Every scene works; it uses about three times the processor.');
+    else if (eng && eng.kind === 'js') notes.push('The JavaScript simulation draws the same frames as WASM at about three times the processor cost.');
+    $('note').textContent = notes.join(' ');
+  }
+  const cur = eff('scene'), chip = document.activeElement && document.activeElement.id;
+  $('studio').hidden = cur !== 'studio'; $('b-remove').hidden = !studio.canvas;
+  $('b-demo').setAttribute('aria-pressed', opts.demo === 'on' && !onUpload() ? 'true' : 'false');
+  face('b-copy', downloads ? 'save' : 'copy', downloads ? 'Save' : 'Copy');
+  $('b-undo').disabled = !undoState; if ($('a-undo')) $('a-undo').disabled = !undoState;
+  $('scenes').innerHTML = SCENE_KEYS.map(k => '<button type="button" id="c-' + k + '" data-scene="' + k + '" aria-pressed="' + (k === cur) + '">' + SCENES[k].label + '</button>').join('');
+  if (chip && chip.slice(0, 2) === 'c-' && $(chip)) $(chip).focus();
+  if (shownChip !== cur && $('c-' + cur)) {            // bring the active chip into the middle of the strip
+    const el = $('c-' + cur), strip = $('scenes');
+    strip.scrollLeft = el.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2;
+    shownChip = cur;
+  }
+  arrows();
+}
+let shownChip = '';
+let chain = Promise.resolve();
+function queue(fn) {
+  chain = chain.then(async () => { ready = false; try { await fn(); } finally { ready = !!(ren && eng); } })
+    .catch(e => { ready = !!(ren && eng); console.warn('Glyph Reef: ' + (e && e.message)); });
+  return chain;
+}
+function setOpt(key, value) {
+  const sp = spec(true).find(s => s.key === key);
+  if (!sp || sp.buttons) return chain;
+  if (sp.opts && !sp.opts.some(o => o[0] === String(value))) return chain;
+  if (key === 'demo') return setDemo(String(value) === 'on');
+  if (demoOn() && ['scene', 'ui', 'uifont', 'renderer', 'engine', 'density', 'speed'].indexOf(key) < 0) stopDemo(true);   // trying a setting takes over from the demo
+  if (key === 'pa') opts.sa[eff('scene')] = String(value);
+  else if (key === 'pb') opts.sb[eff('scene')] = String(value);
+  else if (key === 'pc') opts.sc[eff('scene')] = String(value);
+  else if (sp.text) { opts[key] = String(value).slice(0, sp.text); if (cleanWords(value)) opts.glyphs = 'words'; }
+  else opts[key] = sp.range ? Math.min(sp.range[1], Math.max(sp.range[0], +value)) : String(value);
+  saveOpts();
+  if (key === 'renderer') return queue(async () => { await applyRenderer(); rebuild(); syncUI(); });
+  if (key === 'gpu3d') live.rippleUntil = 0;
+  if (key === 'glow3d') live.key = '';                  // the next frame rebuilds the scene with or without its bloom pass
+  if (key === 'engine' || key === 'density' || key === 'scene' || key === 'pa' || key === 'pb' || key === 'fit' || key === 'live' || key === 'gpu3d') {
+    if (key === 'density') userDensity = true;
+    return queue(() => { rebuild(); syncUI(); if (key === 'scene') toast(SCENES[eff('scene')].hint); });
+  }
+  if (key === 'font') {
+    const want = opts.font;
+    loadFont(want).then(() => { if (opts.font === want) queue(refreshAtlas); });
+    return queue(() => { refreshAtlas(); syncUI(); });
+  }
+  if (ready) {
+    if (key === 'current') eng.setSurge(opts.current / 100);
+    if (key === 'pc') eng.setAccent(+eff('pc'));
+    if (key === 'ui' || key === 'uifont') applyUI();
+    if ((key === 'exposure' || key === 'contrast' || key === 'match') && eff('scene') === 'studio') studioLevels();
+    if (key === 'glyphs' || key === 'words') buildLut();
+    ren.look(lookState()); refresh(); syncUI();
+  }
+  return chain;
+}
+const LOOK_KEYS = ['look', 'hue', 'cycle', 'back', 'bloom', 'crt', 'glyphs', 'words', 'font', 'trails', 'mirror'];
+let undoState = null;                                 // the options as they stood before the last reset or remix
+function reapply(msg, rendererWas) {                  // after options change wholesale: store, reload what depends on them, redraw
+  saveOpts(); applyUI();
+  const want = opts.font;
+  loadFont(want).then(() => { if (opts.font === want) queue(refreshAtlas); });
+  return queue(async () => { if (opts.renderer !== rendererWas) await applyRenderer(); buildLut(); rebuild(); syncUI(); toast(msg); });
+}
+function act(name) {
+  if (name === 'shuffle') { opts.seed = 1 + Math.floor(Math.random() * 2147483000); saveOpts(); return queue(() => { rebuild(); syncUI(); toast('New layout, seed ' + opts.seed); }); }
+  if (name === 'remix') {
+    stopDemo(false);
+    undoState = JSON.stringify(opts);                               // a fresh combination of the creative options; scene, speed and system stay put
+    const pick = list => list[Math.floor(Math.random() * list.length)], sp = spec(), of = key => sp.find(s => s.key === key).opts.map(o => o[0]);
+    opts.look = pick(of('look')); opts.back = pick(of('back'));
+    opts.hue = Math.random() < 0.5 ? 0 : 15 * Math.floor(Math.random() * 24);
+    opts.glyphs = Math.random() < 0.45 ? 'classic' : pick(['binary', 'ramp', 'code', 'words']);
+    opts.trails = Math.random() < 0.6 ? 0 : 20 + 10 * Math.floor(Math.random() * 6);
+    opts.mirror = Math.random() < 0.7 ? 'off' : pick(['mirror', 'kaleido']);
+    opts.cycle = Math.random() < 0.8 ? 'off' : 'slow';
+    {
+      const now = eff('scene');
+      if (now !== 'studio') opts.sc[now] = pick(of('pc'));
+      else { opts.sa.studio = pick(['1', '2', '3', '4']); if (opts.sc.studio !== '4') opts.sc.studio = pick(['0', '1', '2', '3']); }
+    }
+    opts.seed = 1 + Math.floor(Math.random() * 2147483000); saveOpts();
+    const names = { look: sp.find(s => s.key === 'look').opts.find(o => o[0] === opts.look)[1], glyphs: sp.find(s => s.key === 'glyphs').opts.find(o => o[0] === opts.glyphs)[1] };
+    return queue(() => { buildLut(); rebuild(); syncUI(); toast('Remix: ' + names.look + ' + ' + names.glyphs + (opts.mirror !== 'off' ? ' + ' + opts.mirror : '') + (opts.trails ? ' + trails' : '')); });
+  }
+  if (name === 'upload') { $('f-image').click(); return chain; }
+  if (name === 'stylematch') return matchStyle();
+  if (name === 'stylesave') return saveStyle();
+  if (name === 'styleforget') return forgetStyles();
+  if (name === 'sample') return nextPicture();
+  if (name === 'remove') return removePicture();
+  if (name === 'savepng') { save('png'); return chain; }
+  if (name === 'savetxt') { save('txt'); return chain; }
+  if (name === 'copytxt') { copyText(); return chain; }
+  if (name === 'bench') {
+    toast('Measuring…', 20000);
+    return queue(async () => { const b = await bench(); refresh(); syncUI(); toast(b ? benchLine(b) : 'Open the Studio to run this.', 12000); });
+  }
+  if (name === 'fullscreen') {
+    const fail = () => toast('Fullscreen is not available here.');
+    try {
+      const p = document.fullscreenElement ? document.exitFullscreen() : (document.documentElement.requestFullscreen ? document.documentElement.requestFullscreen() : Promise.reject(new Error('none')));
+      if (p && p.catch) p.catch(fail);
+    } catch (e) { fail(); }
+    return chain;
+  }
+  if (name === 'reset' || name === 'resetlook' || name === 'resetscene') {
+    const d = defaults(), was = opts.renderer;
+    if (studio.canvas) { d.sample = -1; if (studio.light) d.sc.studio = '4'; }   // a reset keeps your picture on show
+    undoState = JSON.stringify(opts);
+    if (name === 'resetlook') for (const k of LOOK_KEYS) opts[k] = d[k];
+    else if (name === 'resetscene') {
+      const k = eff('scene');
+      opts.sa[k] = d.sa[k]; opts.sb[k] = d.sb[k]; opts.sc[k] = d.sc[k];
+      for (const q of ['current', 'speed', 'seed', 'fit', 'exposure', 'contrast']) opts[q] = d[q];
+    } else { for (const k in d) opts[k] = d[k]; userDensity = false; }
+    return reapply(name === 'reset' ? 'Everything reset. Undo is under Reset.' : name === 'resetlook' ? 'Look reset.' : SCENES[eff('scene')].label + ' reset.', was);
+  }
+  if (name === 'undo') {
+    if (!undoState) return chain;
+    const was = opts.renderer, back = JSON.parse(undoState);
+    undoState = JSON.stringify(opts);                   // so a second Undo redoes
+    for (const k in back) opts[k] = back[k];
+    if (opts.sample === -1 && !studio.canvas) opts.sample = 0;
+    return reapply('Undone.', was);
+  }
+  return chain;
+}
+panel.addEventListener('change', e => { if (e.target.name && e.target.type !== 'text') setOpt(e.target.name, e.target.value); });
+panel.addEventListener('input', e => { if (e.target.type === 'range' || e.target.type === 'text') setOpt(e.target.name, e.target.value); });
+panel.addEventListener('click', e => { const b = e.target.closest('button[data-act]'); if (b) act(b.dataset.act); });
+panel.addEventListener('submit', e => e.preventDefault());
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { tab = b.id.slice(2); buildPanel(); syncUI(); panel.scrollTop = 0; } });
+$('scenes').addEventListener('click', e => { const b = e.target.closest('button[data-scene]'); if (b) setOpt('scene', b.dataset.scene); });
+
+/* ---------- dock faces: one-colour line icons over a label, and arrows that page the scene row ---------- */
+const ICONS = {
+  options: '<path d="M2 4h6M12 4h2M2 8h2M8 8h6M2 12h7M13 12h1"/><path d="M8.5 2.5h3v3h-3zM4.5 6.5h3v3h-3zM9.5 10.5h3v3h-3z"/>',
+  pause: '<path class="solid" d="M4 3h3v10H4zM9 3h3v10H9z"/>',
+  play: '<path class="solid" d="M4 2.5l9 5.5-9 5.5z"/>',
+  remix: '<path d="M2 4h3l6 8h3M2 12h3l1.7-2.3M9.3 6.3L11 4h3M12 2l2 2-2 2M12 10l2 2-2 2"/>',
+  reset: '<path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5M3 2v3.2h3.2"/>',
+  save: '<path d="M8 2v8M5 7l3 3 3-3M3 13.5h10"/>',
+  copy: '<path d="M5.5 5.5h8v8h-8zM2.5 10.5v-8h8"/>',
+  hide: '<path d="M1.5 8c2.2-4 10.8-4 13 0-2.2 4-10.8 4-13 0zM3 13.5L13 2.5"/><path d="M6.5 8a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0"/>',
+};
+function face(id, icon, label) {
+  const b = $(id);
+  if (b.dataset.face === icon + label) return;
+  b.dataset.face = icon + label;
+  b.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true">' + ICONS[icon] + '</svg><span>' + label + '</span>';
+}
+face('b-options', 'options', 'Options'); face('b-pause', 'pause', 'Pause'); face('b-remix', 'remix', 'Remix');
+face('b-reset', 'reset', 'Reset'); face('b-copy', 'copy', 'Copy'); face('b-hide', 'hide', 'Hide');
+function arrows() {                                   // each arrow dims when there is nothing more that way
+  const st = $('scenes'), max = st.scrollWidth - st.clientWidth;
+  $('b-prev').disabled = st.scrollLeft <= 1; $('b-next').disabled = st.scrollLeft >= max - 1;
+}
+function page(dir) {
+  const st = $('scenes');
+  st.scrollTo({ left: st.scrollLeft + dir * st.clientWidth * 0.7, behavior: reduce ? 'auto' : 'smooth' });
+}
+$('b-prev').addEventListener('click', () => page(-1));
+$('b-next').addEventListener('click', () => page(1));
+$('scenes').addEventListener('scroll', arrows, { passive: true });
+window.addEventListener('resize', arrows);
+
+/* ---------- chrome: stats pill, toast, sheet, hide ---------- */
+let toastT = 0;
+function toast(msg, ms) {
+  const h = $('hint');
+  h.textContent = msg; h.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => h.classList.remove('on'), ms || 4200);
+}
+function setSheet(open) {
+  $('sheet').hidden = !open; document.body.classList.toggle('sheet', open);
+  $('b-options').setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) { buildPanel(); syncUI(); }
+}
+function setBare(on) { document.body.classList.toggle('bare', on); $('b-show').hidden = !on; if (on) setSheet(false); }
+$('b-options').addEventListener('click', () => setSheet($('sheet').hidden));
+$('b-close').addEventListener('click', () => setSheet(false));
+$('b-hide').addEventListener('click', () => setBare(true));
+$('b-show').addEventListener('click', () => setBare(false));
+$('b-remix').addEventListener('click', () => act('remix'));
+$('b-reset').addEventListener('click', () => {
+  const open = $('resets').hidden;
+  $('resets').hidden = !open; $('b-reset').setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+$('resets').addEventListener('click', e => { const b = e.target.closest('button[data-act]'); if (b) act(b.dataset.act); });
+$('b-stats').addEventListener('click', () => {
+  const open = $('stats').hidden;
+  $('stats').hidden = !open; $('b-stats').setAttribute('aria-expanded', open ? 'true' : 'false'); document.body.classList.toggle('with-stats', open);
+});
+
+/* ---------- loop ---------- */
+let fps = 60, work = 2, slowT = 0, userDensity = false, lastTs = 0, acc = 0, hudT = 0;
+function hud() {
+  const onGpu = !!gpuTier(), ink = onGpu ? live.gpuGlyphs : eng.glyphs;
+  $('s-glyphs').textContent = Math.round(ink).toLocaleString('en-US');
+  $('s-tail').textContent = (onGpu ? 100 * ink / (cols * rows) : eng.hz).toFixed(SCENES[eff('scene')].stat[2]);
+  $('s-cpu').textContent = work.toFixed(1);
+  $('s-fps').textContent = Math.round(fps);
+}
+function advance(ticks, skip) {                        // skip: the GPU is turning this frame into glyphs, so the core only keeps time
+  const speed = opts.speed / 100, k = Math.max(1, Math.round(speed)), dt = STEP * speed / k;
+  for (let i = 0; i < ticks * k; i++) eng.step(dt);
+  if (!skip) coreRender();
+}
+function frame(ts) {
+  requestAnimationFrame(frame);
+  if (!lastTs) lastTs = ts;
+  let dt = (ts - lastTs) / 1000; lastTs = ts;
+  if (dt <= 0 || !ready) return;
+  fps += (1 / dt - fps) * 0.06;
+  if (dt > 0.1) dt = 0.1;
+  if (running && !document.hidden) {
+    acc += dt;
+    let n = 0;
+    while (acc >= STEP && n < 4) { acc -= STEP; n++; }
+    if (n === 4) acc = 0;
+    if (n) {
+      const t0 = performance.now();
+      if (live.ren && !live.gpuOk && !live.gpuOff && !live.probing && liveOn() && opts.gpu3d !== 'off') gpuProbe();
+      const tier = live.probing ? '' : gpuTier();
+      liveFrame(tier);
+      advance(n, !!tier);
+      if (opts.cycle !== 'off') ren.look(lookState());
+      if (tier) gpuFrame(tier); else present();
+      if (tier && live.k > 1) { live.slow = fps < 40 ? live.slow + dt : 0; if (live.slow > 3) { live.k = 1; live.slow = 0; } }   // a GPU that cannot hold 40 fps draws the scene at half the detail
+      work += (performance.now() - t0 - work) * 0.1;
+    }
+    if (!userDensity && eff('density') !== '0.5') {     // step density down once the simulation cannot keep up
+      slowT = work > 13 ? slowT + dt : 0;
+      if (slowT > 3) { slowT = 0; work = 2; opts.density = eff('density') === '3' ? '2' : eff('density') === '2' ? '1' : '0.5'; queue(() => { rebuild(); syncUI(); }); }
+    }
+  }
+  if (running && !document.hidden && demoOn() && $('sheet').hidden) {   // the demo waits while you pause or have Options open
+    demoT += dt;
+    if (demoT > 7) showDemo(demoAt + 1);
+  }
+  hudT += dt;
+  if (hudT > 0.25) { hudT = 0; hud(); }
+}
+
+function setRunning(on) {
+  running = on;
+  const b = $('b-pause');
+  face('b-pause', on ? 'pause' : 'play', on ? 'Pause' : 'Play'); b.setAttribute('aria-pressed', on ? 'false' : 'true');
+}
+let down = false;
+function lureAt(ev) {
+  if (!ready) return;
+  const r = canvas.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  eng.lure((ev.clientX - r.left) / r.width * eng.W, (ev.clientY - r.top) / r.height);
+  live.rippleUntil = performance.now() + 2800;        // ripples are drawn by the core, so it takes the picture back while they last
+  if (!running) setRunning(true);
+}
+mount.addEventListener('pointerdown', e => { down = true; lureAt(e); });
+mount.addEventListener('pointermove', e => { if (down) lureAt(e); });
+window.addEventListener('pointerup', () => { down = false; });
+window.addEventListener('pointercancel', () => { down = false; });
+
+$('b-pause').addEventListener('click', () => { setRunning(!running); toast(running ? SCENES[eff('scene')].hint : 'Paused.'); });
+function benchLine(b) {
+  const f = [];
+  if (b.gpuDirectFrameMs != null) f.push('GPU direct ' + b.gpuDirectFrameMs + ' ms');
+  if (b.gpuCellsFrameMs != null) f.push('GPU cells ' + b.gpuCellsFrameMs + ' ms');
+  if (b.coreFrameMs != null) f.push('core ' + b.coreFrameMs + ' ms');
+  if (b.coreRuvectorFrameMs != null) f.push('core + RuVector ' + b.coreRuvectorFrameMs + ' ms');
+  return (f.length ? 'Frame: ' + f.join(', ') + '. ' : '') + 'Fit of ' + b.structured + ' cells: table ' + b.tableMs + ' ms (' + b.tableAgrees + '% exact), ' + (b.ruvector ? 'RuVector ' + b.ruvectorMs + ' ms' : 'scan ' + b.scanMs + ' ms') + '.';
+}
+function copyText() {
+  if (gpuTier() === 'direct' && live.cellBuf) FX.last = live.cellBuf;   // the newest grid read back; it trails the screen by under half a second
+  try { navigator.clipboard.writeText(text()).then(() => toast('Frame copied as text.'), () => toast('Copy was blocked here.')); }
+  catch (e) { toast('Copy was blocked here.'); }
+}
+$('b-copy').addEventListener('click', () => { if (downloads) save('png'); else copyText(); });
+$('b-upload').addEventListener('click', () => act('upload'));
+$('b-match').addEventListener('click', () => act('stylematch'));
+$('b-demo').addEventListener('click', () => setDemo(!(opts.demo === 'on' && !onUpload())));
+$('b-sample').addEventListener('click', () => act('sample'));
+$('b-remove').addEventListener('click', () => act('remove'));
+$('f-image').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) loadImage(f); });
+$('stage').addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drop'); });
+$('stage').addEventListener('dragleave', () => document.body.classList.remove('drop'));
+$('stage').addEventListener('drop', e => {
+  e.preventDefault(); document.body.classList.remove('drop');
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) loadImage(f);
+});
+window.addEventListener('paste', e => {
+  const f = Array.from((e.clipboardData && e.clipboardData.files) || []).find(q => q.type.indexOf('image/') === 0);
+  if (f) { e.preventDefault(); loadImage(f); }
+});
+window.addEventListener('keydown', e => {
+  const t = e.target;
+  if (t instanceof HTMLInputElement && t.type === 'text') return;
+  if (e.code === 'Space' && !(t instanceof HTMLButtonElement) && !(t instanceof HTMLInputElement)) { e.preventDefault(); setRunning(!running); }
+  if (e.code === 'Escape') { if (!$('sheet').hidden) setSheet(false); else if (document.body.classList.contains('bare')) setBare(false); }
+  if (e.code === 'KeyH' && !(t instanceof HTMLInputElement)) setBare(!document.body.classList.contains('bare'));
+});
+
+let rz = 0;
+function onResize() {
+  clearTimeout(rz);
+  rz = setTimeout(() => {
+    if (!ready) return;
+    const pc = cols, pr = rows, pw = cw;
+    layout();
+    if (cols !== pc || rows !== pr || cw !== pw) queue(() => rebuild()); else ren.draw(FX.last || eng.cells);
+  }, 180);
+}
+if (window.ResizeObserver) new ResizeObserver(onResize).observe(mount);
+window.addEventListener('resize', onResize);
+document.addEventListener('visibilitychange', () => { lastTs = 0; if (!document.hidden && ready) ren.draw(FX.last || eng.cells); });
+
+loadOpts(); loadStyles(); applyUI(); buildPanel();
+const boot = queue(async () => {
+  await loadEngines();
+  await restorePicture();
+  if (opts.sample === -1 && !studio.canvas) opts.sample = 0;
+  if (demoOn()) applyDemo(0);
+  await applyRenderer();
+  try { rebuild(); } catch (e) { toast('The animation could not start in this viewer.', 20000); throw e; }
+  syncUI();
+  if (reduce) setRunning(false);
+  loadStores().then(() => queue(() => { applyShape(); refresh(); syncUI(); }));   // not awaited: the page is already running
+  loadThree().then(() => queue(() => { if (eff('scene') === 'studio') rebuild(); syncUI(); }));
+  toast((reduce ? 'Paused. ' : '') + (demoOn() ? demoLabel() : SCENES[eff('scene')].hint), 6000);
+  const want = opts.font;
+  loadFont(want).then(() => { if (opts.font === want) queue(refreshAtlas); });
+});
+let hostAsked = false;
+function askHost() {                                  // the host's runtime may arrive a moment after this script, so ask more than once
+  if (hostAsked || !window.claude || typeof window.claude.use !== 'function') return;
+  hostAsked = true;
+  Promise.resolve(window.claude.use('downloads')).then(d => { downloads = d && typeof d.save === 'function' ? d : null; if (eng && ren) syncUI(); }, () => { downloads = null; });
+}
+askHost(); window.addEventListener('load', askHost); setTimeout(askHost, 1500); setTimeout(askHost, 5000);
+window.__reef = {
+  rv, shape, styles, stores: loadStores,
+  demo: { get on() { return demoOn(); }, get at() { return demoAt; }, next() { return showDemo(demoAt + 1); }, count: DEMOS.length },
+  boot, opts, avail, text, studio, loadImage, save, bench, fit,
+  gpu: { get tier() { return gpuTier(); }, get ok() { return live.gpuOk; }, get off() { return live.gpuOff; }, now: gpuNow, probe: gpuProbe },
+  get saving() { return !!downloads; },
+  get active() { return { scene: eff('scene'), renderer: ren && ren.kind, engine: eng && eng.kind, cols, rows, b: eng && eng.fish, a: eng && eng.arms, glyphs: eng && (gpuTier() ? live.gpuGlyphs : eng.glyphs), stat: eng && +eng.hz.toFixed(2), work }; },
+  get eng() { return eng; }, get ren() { return ren; },
+  set(key, value) { return setOpt(key, value); }, act,
+  live, three: loadThree, liveNow,
+  advance(sec) { const tier = gpuTier(); liveFrame(tier); advance(Math.round(sec * 60), !!tier); if (opts.cycle !== 'off') ren.look(lookState()); if (!tier) present(); hud(); },
+  async snap(which) { await ren.idle(); ren.draw(FX.last || eng.cells); return ren.snapshot(which); },   // test hook, WebGPU only
+};
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

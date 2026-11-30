@@ -1,0 +1,17 @@
+{
+  "name": "glyph-reef",
+  "version": "0.6.0",
+  "private": true,
+  "description": "Live ASCII scenes: a Rust core built to WebAssembly, plus the same core translated to JavaScript for viewers that block WebAssembly.",
+  "scripts": {
+    "build": "node build.js",
+    "test": "python3 tests/e2e.py"
+  },
+  "devDependencies": {
+    "@ruvector/wasm": "^0.2.1",
+    "binaryen": "^132.0.0",
+    "rvlite": "^0.2.8",
+    "terser": "^5.36.0",
+    "three": "^0.187.0"
+  }
+}
