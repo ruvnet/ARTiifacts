@@ -1,0 +1,26 @@
+{
+  "name": "angry-terds",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Angry Terds: slingshot physics game. Rust/WASM core, three.js WebGPU renderer with WebGL2 fallback.",
+  "scripts": {
+    "build:wasm": "node tools/build-wasm.mjs",
+    "build": "node tools/build.mjs",
+    "test:rust": "cargo test --manifest-path crates/terd-core/Cargo.toml --release",
+    "test:js": "node --test tests/unit/*.test.mjs",
+    "test:levels": "node tools/solve.mjs",
+    "test:visual": "node tests/visual/run.mjs --tag portrait --w 390 --h 780 --backend webgl",
+    "test": "npm run test:rust && npm run test:js"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@fontsource/baloo-2": "^5.3.1",
+    "@fontsource/titan-one": "^5.3.1",
+    "binaryen": "^134.0.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1"
+  }
+}

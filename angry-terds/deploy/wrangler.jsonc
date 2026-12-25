@@ -1,0 +1,16 @@
+// The Worker behind terds.ruv.io, for `npx wrangler deploy` from this folder. The Worker was first created through
+// the Cloudflare API with these same settings; deploy/README.md lists the current release.
+{
+  "name": "angry-terds",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "terds.ruv.io", "custom_domain": true }],
+  "kv_namespaces": [{ "binding": "FILES", "id": "<id of the namespace angry-terds-files>" }],
+  "vars": {
+    "REPO": "ruvnet/ARTiifacts",
+    "SITE_PATH": "angry-terds/site",
+    "SITE_SHA": "<commit>",
+    "MANIFEST_SHA256": "<sha256 of that commit's site/files.json>"
+  }
+}

@@ -1,0 +1,41 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>probe</title>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.webgpu.js","three/webgpu":"/node_modules/three/build/three.webgpu.js","three/tsl":"/node_modules/three/build/three.tsl.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<style>html,body{margin:0;height:100%;background:#222}canvas{display:block;width:100%;height:100%}</style></head><body>
+<script type="module">
+import * as THREE from 'three/webgpu';
+const q = new URLSearchParams(location.search);
+window.__probe = (async () => {
+  const out = { hasGPU: !!navigator.gpu };
+  try { const ad = navigator.gpu ? await navigator.gpu.requestAdapter() : null; out.adapter = !!ad; if (ad && ad.info) out.adapterInfo = ad.info.vendor + ' ' + ad.info.architecture + ' ' + ad.info.description; } catch (e) { out.adapterErr = String(e); }
+  const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: q.get('force') === 'webgl' });
+  await renderer.init();
+  out.backend = renderer.backend.isWebGPUBackend ? 'webgpu' : (renderer.backend.isWebGLBackend ? 'webgl2' : 'unknown');
+  out.revision = THREE.REVISION;
+  renderer.setSize(innerWidth, innerHeight, false); document.body.appendChild(renderer.domElement);
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x7ec8f2);
+  const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 100); cam.position.set(0, 2.2, 7); cam.lookAt(0, 0.8, 0);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x556644, 1.1));
+  const sun = new THREE.DirectionalLight(0xfff1d6, 2.4); sun.position.set(3, 6, 4); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -6; sun.shadow.camera.right = 6; sun.shadow.camera.top = 6; sun.shadow.camera.bottom = -6; scene.add(sun);
+  const ground = new THREE.Mesh(new THREE.BoxGeometry(20, 1, 6), new THREE.MeshStandardMaterial({ color: 0x6fbf4a, roughness: 0.9 })); ground.position.y = -0.5; ground.receiveShadow = true; scene.add(ground);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.6, 32, 24), new THREE.MeshStandardMaterial({ color: 0x6b3f1d, roughness: 0.3 })); ball.position.set(-1.2, 0.6, 0); ball.castShadow = true; scene.add(ball);
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xd9a521, roughness: 0.6 })); box.position.set(0.6, 0.5, 0); box.rotation.y = 0.5; box.castShadow = true; scene.add(box);
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.6, 0.9), new THREE.MeshPhysicalMaterial({ color: 0x9fe3ff, roughness: 0.05, transparent: true, opacity: 0.45 })); glass.position.set(2, 0.8, 0); scene.add(glass);
+  // instanced particles
+  const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.15, 0.15), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false }), 50);
+  const m = new THREE.Matrix4(); for (let i = 0; i < 50; i++) { m.setPosition(-3 + i * 0.12, 2 + Math.sin(i) * 0.4, 0.5); im.setMatrixAt(i, m); im.setColorAt(i, new THREE.Color().setHSL(i / 50, 0.8, 0.6)); } scene.add(im);
+  // canvas texture
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#e5443b'; g.font = 'bold 60px sans-serif'; g.fillText('OK', 14, 86);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshBasicMaterial({ map: tex })); sign.position.set(-3, 0.9, 0); scene.add(sign);
+  const t0 = performance.now();
+  if (renderer.renderAsync) await renderer.renderAsync(scene, cam); else renderer.render(scene, cam);
+  out.firstFrameMs = Math.round(performance.now() - t0);
+  const t1 = performance.now(); for (let i = 0; i < 5; i++) { ball.position.x += 0.01; renderer.render(scene, cam); } out.fiveFramesMs = Math.round(performance.now() - t1);
+  out.info = { calls: renderer.info.render.drawCalls ?? renderer.info.render.calls, tris: renderer.info.render.triangles };
+  out.hasSyncRender = typeof renderer.render === 'function'; out.hasRenderAsync = typeof renderer.renderAsync === 'function';
+  return out;
+})().catch((e) => ({ error: String(e && e.stack || e) }));
+</script></body></html>

@@ -1,0 +1,78 @@
+# GOAP plan: ship Angry Terds
+
+Produced with the `ruflo-goals:goal-plan` skill. Trajectory and tasks are recorded in the ruflo-ai-team run
+(coordination state) and with the `ruflo` CLI v3.88.1 (swarm + memory, namespace `goap-plans`).
+The ruflo-core MCP hooks named by the skill (trajectory-start/step/end, memory_store) are not connected in this
+session, so the CLI and the ai-team tools stand in for them.
+
+```
+Goal: "Angry Terds" published as a single-file, mobile-first artifact. Rust/WASM deterministic core,
+      three.js r187 WebGPU renderer with WebGL2 fallback, 6 animals, 6 terds, 4 enemies, 15 levels,
+      intro with 3D buttons, ADRs, TDD evidence, visual validation of gameplay.
+
+Current State: empty repo. rustc 1.100 + wasm32 target, Node 22, Chrome headless, npm + crates.io reachable,
+      2 CPU cores, no GPU. three r187 and rapier2d 0.36 available. Game dev skill suite fetched via npx skills.
+
+Goal State (all must hold):
+  G1 core_wasm_built        terd_core.wasm exists, zero imports, cargo tests green
+  G2 session_rules_tested   node tests green for win / lose / stars / determinism
+  G3 renderer_boots         first frame renders on WebGL2 backend in headless Chrome; WebGPU path attempted
+  G4 cast_built             6 animals, 8 terd kinds, 4 enemies, blocks, 3 themes, vfx: gallery screenshots reviewed
+  G5 audio_built            all sound names render non-silent, no NaN
+  G6 levels_validated       15 levels: stable at rest, solver solution replays to a win
+  G7 shell_playable         intro, level select, HUD, aim, fire, ability, win, lose, retry via real pointer input
+  G8 visual_validated       portrait and landscape captures of menu, aim, flight, impact, win; no console errors
+  G9 adrs_written           ADR-001..011 accepted, evidence linked
+  G10 published             artifact live, source bundle delivered
+
+Plan Cost: about 9 agent work-streams, critical path = A1 -> A2 -> A6 -> A8 -> A9 -> A10
+
+Steps:
+  A0  recon + skills + contract   pre: none                      eff: contract_ready            cost 1  (lead)
+  A1  rust core, TDD              pre: contract_ready            eff: G1                        cost 5  (core agent)
+  A2  session + JS wrapper, TDD   pre: G1                        eff: G2                        cost 2  (core agent)
+  A3  render boot + kit + harness pre: contract_ready            eff: G3, harness_ready         cost 2  (lead)
+  A4  art tree (nested, depth 2)  pre: harness_ready             eff: G4                        cost 6  (art coordinator -> 4 leaves)
+  A5  audio                       pre: contract_ready            eff: G5                        cost 2  (audio agent)
+  A6  levels + solver             pre: G2                        eff: G6                        cost 4  (level agent)
+  A7  ADRs                        pre: contract_ready            eff: G9 (evidence added at A9) cost 1  (adr agent)
+  A8  shell + integration + build pre: G2, G3 (G4, G5, G6 as they land)  eff: G7                cost 5  (lead)
+  A9  verification                pre: G7                        eff: G8                        cost 3  (lead + independent verifier)
+  A10 publish + deliver           pre: G8                        eff: G10                       cost 1  (lead)
+
+Parallelism: A1, A3, A5, A7 start together. A4 starts when the harness is ready. A6 starts when G2 lands.
+  With 2 cores, heavy jobs (cargo, headless Chrome) are kept short and staggered.
+
+Risk Factors (replan triggers):
+  R1 rapier2d does not build for wasm32 without wasm-bindgen      -> fallback: custom sequential-impulse solver
+  R2 WebGPURenderer WebGL2 fallback misbehaves in headless Chrome  -> fallback: classic WebGLRenderer path
+  R3 WASM blocked by the artifact CSP                              -> detect at boot, show a clear message; verify on publish
+  R4 art modules diverge in style or API                           -> kit.js owned by lead, gallery review gate
+  R5 levels unsolvable or trivial                                  -> solver gate: must be solvable, random-shot win rate under 35%
+  R6 mobile portrait framing too small                             -> camera director zooms on action; levels capped at 22 units wide
+  R7 CPU contention slows agents                                   -> stagger, single-frame captures, release-mode tests only
+
+Fallback: if the art tree is late, ship with the cast that passed the gallery gate and mark the rest in the report.
+```
+
+## Replan log (GOAP monitor and replan)
+
+| when | trigger | new state | replan |
+|------|---------|-----------|--------|
+| A4 start | `ruflo-agent:nested-coordinator`, `ruflo-agent:nested-leaf` and `ruflo-adr:adr-architect` agent types failed to load from their plugins | plugin agent types unavailable | same roles run on `ruflo-core:coder` and a general agent with the nested-coordinator brief |
+| A4 +30 min | art coordinator reported that sub-agents in this session have no Agent/Task tool, so depth-2 spawning is impossible; it was building modules serially | nesting unavailable, A4 on a slow serial path | flattened the tree: coordinator keeps animals, terds, smoke test and cohesion pass; lead spawned foes, world and vfx leaves in parallel |
+| A8 greybox | first playable capture showed stingy destruction with chunky phone-first blocks | feel below target | Retune 1 sent to core-smith (heavier terds, weaker wood and glass), level-designer re-solves after the new wasm lands |
+| A3 | portrait framing made a 22-unit level too small (17 px per unit) | readability risk R6 confirmed | levels compacted to about 14.5 units (launcher at x = -4.5), max launch speeds lowered to match |
+| A4/A6, 10:14 to 10:23 | the user supplied six reference paintings ("use this image style") | art direction v1 (backyard, slingshot) obsolete | style v2: four worlds, hand throwing, new cast, new HUD, level map; all art agents re-briefed, levels remapped to four worlds |
+| A8 | captures after loading many levels showed frozen frames | renderer state leaked by an un-awaited `compileAsync` | removed per-level precompile, one awaited warm-up at boot (ADR-012) |
+| A6/A8, 10:48 | the user asked for "sprites and exact style" | procedural 3D cannot match a painting | style v3: sprites cut from the paintings with a scripted matte / inpaint pipeline, drawn behind the unchanged render contract (ADR-013); title and map became paintings in the page; the 3D art stays as `--art 3d` |
+| A9 | `ruflo-ai-team:verifier` agent type failed to load | plugin agent type unavailable | independent review run on `ruflo-core:reviewer` |
+| pass 4, 11:47 | the user asked to "improve animations and controls" | sprite art had one rigid pose per thrower, 3D-era particles, still backgrounds, raw drag aiming | new goal state: puppets that throw, painted breakage, living worlds, steadied aim with a visible pull, keyboard aim, hurry-up (ADR-014, ADR-015); plan: pure helpers test-first, then sprites, effects, game wiring, UI, visual checks, review |
+| pass 4 | captures showed an overarm wind-up covering the thrower's face at half power | precondition "the throw reads clearly" not met | replanned to an underarm sling; arm no longer switches layers |
+| pass 4 | independent review found the range rule and the release smoothing did not do what ADR-015 said | effects of two actions not achieved | both redone test-first (`dragRange`, `follower.release`), ADR reworded to what the code guarantees |
+| pass 6, 13:33 | the user asked for more animation, monkey noises, a better width on phones, ricochets and knock-on effects, livelier backgrounds, more complex sets | levels were one storey on flat ground, 14.6 units wide; the physics knew no moving parts | order: core first (test-first), then set pieces cut from the paintings, 15 new levels solved against it, renderer, voices, checks (ADR-017, ADR-018) |
+| pass 6 | `tools/casual.mjs` showed 1% wins on the wheel level | precondition "easy to play" not met | terds pass the baskets; ammo, walls and lift speeds eased; the casual win rate became a test |
+| pass 7, 15:10 | the user asked for faster loading with a loading modal and animation | one 8.6 MB file: 7 s of empty screen on 4G | measured first (`tools/load-time.mjs`), then split into groups, trimmed three.js and the core, loading screen and window (ADR-019) |
+| pass 8, 16:00 | the user asked for more levels and more variation on the existing ones, "a lot more game play" | 15 levels, each played once | core pieces test-first, then 25 layouts, Remix and Twist from the same data, a checked bank for Endless and Daily, art, map, saves (ADR-020, ADR-021) |
+| pass 8 | the casual player won 0 to 8% of the drain level and 3% of the icicle level | precondition "easy to play" not met | terds leave a drain at 45% speed so they drop on what is below; icicles became stone weights; both levels rebuilt |
+| pass 8 | mirroring put a back wall in front of the thrower | effect "a Remix is playable" not achieved on w2-9 | `flips: false` keeps such a set the right way round |

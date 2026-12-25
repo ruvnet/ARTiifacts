@@ -1,0 +1,23 @@
+[package]
+name = "terd-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "terd_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+rapier2d = { version = "0.36.1", features = ["enhanced-determinism"] }
+libm = "0.2"
+
+[profile.release]
+# Size, not speed: the module is a third smaller, compiles faster on a phone and steps as fast (ADR-019).
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Angry Terds art smoke test (dev tool)</title>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.webgpu.js","three/webgpu":"/node_modules/three/build/three.webgpu.js","three/tsl":"/node_modules/three/build/three.tsl.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<style>html,body{margin:0;height:100%;background:#111;overflow:hidden}#stage{position:absolute;inset:0}canvas{display:block;width:100%;height:100%}</style>
+</head><body><div id="stage"></div>
+<script type="module">
+// Dev-only smoke test for the art modules (driven by tools/art-smoke.mjs).
+// Query: mods=creatures,foes,world,world-extra,vfx (modules present on disk)   backend=webgl|webgpu
+// Phase A (window.__smoke.ready): create every factory kind, call every contract method over a scripted
+//   180-frame timeline, measure draw calls and triangles per item (item alone, no shadow pass) against the budgets.
+// Phase B (window.__smoke.warm / steps): pure update loops on live items so the runner can sample allocations.
+// Phase C (window.__smoke.cast): one combined scene laid out the way game.js lays out a level, for cohesion shots.
+import * as THREE from 'three/webgpu';
+import { createRenderer, renderInfo } from '/web/src/render/boot.js';
+import { createLighting } from '/web/src/render/lighting.js';
+
+const q = new URLSearchParams(location.search);
+const MODS = (q.get('mods') || 'creatures,foes,world,vfx').split(',').filter(Boolean);
+const DT = 1 / 60, FRAMES = 180;
+// [draw calls, triangles] per instance, from docs/ART_BRIEF.md hard rule 5
+const BUDGET = { animal: [18, 9000], terd: [12, 4000], enemy: [14, 6000], block: [2, 400], launcher: [8, Infinity], environment: [45, 60000], static: [Infinity, Infinity] };
+// budget=<factor> scales every budget (0.5 shows what breaks first; it is also the test that failures exit non-zero)
+const budgetScale = parseFloat(q.get('budget') || '1');
+if (budgetScale !== 1) for (const k of Object.keys(BUDGET)) BUDGET[k] = BUDGET[k].map((v) => Math.floor(v * budgetScale));
+const TERD_R = [0.30, 0.22, 0.28, 0.28, 0.46, 0.36, 0.16, 0.10];
+// Colliders (docs/CONTRACT.md 'Kinds', as amended by docs/style/STYLE.md: enemy 0 is Potty, box 0.80 x 0.90).
+const ENEMY_DIM = [[0.8, 0.9], [0.84, 0.84], [0.5, 0.95], [1.3, 1.5]];
+const BOUNDS = { minX: -11, maxX: 12, maxY: 13 };
+
+const report = { backend: null, mods: MODS, errors: [], warnings: [], items: [], vfx: null, forbidden: [], lateObjects: [] };
+const fail = (where, e) => report.errors.push(where + ': ' + (e && e.stack ? String(e.stack).split('\n').slice(0, 3).join(' | ') : String(e)));
+const warn = (text) => report.warnings.push(text);
+
+// Determinism guard: nothing in an update path may read the wall clock or Math.random.
+const guard = { on: false, update: false };
+for (const [obj, name] of [[Math, 'random'], [Date, 'now'], [performance, 'now']]) {
+  const orig = obj[name].bind(obj);
+  obj[name] = function () {
+    if (guard.on) {
+      const stack = String(new Error().stack).split('\n').slice(2);
+      const mine = stack.filter((l) => /\/web\/src\/render\//.test(l)).slice(0, 2).map((l) => l.trim().replace(/https?:\/\/[^/]+/, '')).join(' <- ');
+      if (stack.some((l) => /generateUUID/.test(l))) { if (guard.update && !report.lateObjects.includes(mine) && report.lateObjects.length < 8) report.lateObjects.push(mine); }
+      else if (report.forbidden.length < 6) report.forbidden.push(name + ' <- ' + mine);
+    }
+    return orig();
+  };
+}
+const guarded = (fn) => { guard.on = true; try { fn(); } finally { guard.on = false; } };
+
+let renderer, mscene, mcam, mods = {};
+const _box = new THREE.Box3(), _size = new THREE.Vector3();
+
+// The renderer's own output pass (tone mapping to the canvas) costs one draw call and one triangle per frame.
+// It is measured once on an empty scene and subtracted, so the numbers are the item alone.
+const base = { drawCalls: 0, triangles: 0 };
+function measureRaw(obj, dist, cy, lift, cx) {
+  if (obj) mscene.add(obj);
+  mcam.position.set(cx, cy + lift, dist); mcam.lookAt(cx, cy, 0); mcam.updateMatrixWorld();
+  renderer.render(mscene, mcam);
+  if (renderer.info && renderer.info.reset) renderer.info.reset();
+  renderer.render(mscene, mcam);
+  const r = renderInfo(renderer);
+  if (obj) mscene.remove(obj);
+  return r;
+}
+function measure(obj, dist = 7, cy = 0.8, lift = 0.5, cx = 0) {
+  const r = measureRaw(obj, dist, cy, lift, cx);
+  return { drawCalls: r.drawCalls - base.drawCalls, triangles: r.triangles - base.triangles };
+}
+const _b2 = new THREE.Box3();
+// Bounding box of everything visible. skipDeco leaves out subtrees tagged userData.deco (flies, gas wisps).
+function bbox(obj, skipDeco = false) {
+  obj.updateWorldMatrix(true, true);
+  _box.makeEmpty();
+  let bad = 0;
+  const visit = (o) => {
+    if (!o.visible || (skipDeco && o.userData && o.userData.deco)) return;
+    if (o.isMesh && o.geometry) {
+      const kids = o.children; o.children = [];          // this mesh alone; its children are visited below
+      _b2.makeEmpty().expandByObject(o, true);
+      o.children = kids;
+      if (Number.isFinite(_b2.min.x + _b2.min.y + _b2.min.z + _b2.max.x + _b2.max.y + _b2.max.z)) _box.union(_b2); else if (!_b2.isEmpty()) bad++;
+    }
+    for (const c of o.children) visit(c);
+  };
+  visit(obj);
+  _box.getSize(_size);
+  const r3 = (v) => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null);
+  const out = { w: r3(_size.x), h: r3(_size.y), d: r3(_size.z), minX: r3(_box.min.x), maxX: r3(_box.max.x), minY: r3(_box.min.y), maxY: r3(_box.max.y), minZ: r3(_box.min.z), maxZ: r3(_box.max.z) };
+  if (bad) out.nonFiniteMeshes = bad;
+  return out;
+}
+function need(o, keys, where) {
+  for (const k of keys) {
+    const [name, type] = k.split(':');
+    const v = o[name];
+    const ok = type === 'fn' ? typeof v === 'function' : type === 'group' ? !!(v && v.isObject3D) : type === 'vec3' ? !!(v && v.isVector3) : v !== undefined;
+    if (!ok) fail(where, 'contract: missing or wrong type for "' + name + '"');
+  }
+}
+// One item through its timeline. step(frame, t) drives it, checkpoints lists the frames to measure.
+function runItem(type, label, make, keys, step, checkpoints, view = {}, extra = null) {
+  const row = { type, label, drawCalls: 0, triangles: 0, budget: BUDGET[type], ok: true };
+  let o = null;
+  try {
+    o = make();
+    need(o, keys, label);
+    const g = o.group;
+    for (let f = 0; f < FRAMES; f++) {
+      const t = f * DT;
+      guarded(() => step(o, f, t));
+      if (f === 0) row.idleBox = bbox(g);
+      if (checkpoints.includes(f)) {
+        const m = measure(g, view.dist, view.cy, view.lift, view.cx);
+        if (m.drawCalls > row.drawCalls) { row.drawCalls = m.drawCalls; row.drawAtFrame = f; }
+        if (m.triangles > row.triangles) row.triangles = Math.round(m.triangles);
+      }
+    }
+    row.bbox = bbox(g);
+    if (row.bbox.nonFiniteMeshes) warn(label + ': ' + row.bbox.nonFiniteMeshes + ' mesh(es) with a non-finite bounding box');
+    if (extra) extra(o, row);
+    if (row.drawCalls > row.budget[0] || row.triangles > row.budget[1]) { row.ok = false; fail(label, 'over budget: ' + row.drawCalls + ' draw calls / ' + row.triangles + ' triangles, budget ' + row.budget.join(' / ')); }
+    if (row.drawCalls === 0) { row.ok = false; fail(label, 'nothing was drawn'); }
+  } catch (e) { row.ok = false; fail(label, e); }
+  report.items.push(row);
+  return o;
+}
+
+const live = { animals: [], terds: [], enemies: [], envs: [], launchers: [], vfx: null, vscene: null, cam: null };
+const pouchV = new THREE.Vector3();
+const terdState = { vx: 0, vy: 0, angle: 0, flying: false, spent: false, aiming: false };
+const enemyState = { hp01: 1, vx: 0, vy: 0, threatX: 0, threatY: 0, threatDist: 99, x: 0, y: 0 };   // x, y: the enemy's own position, as game.js passes it
+
+function phaseA() {
+  const C = mods.creatures, F = mods.foes, W = mods.world, V = mods.vfx;
+  if (C && C.createAnimal) for (let k = 0; k < 6; k++) {
+    const o = runItem('animal', 'animal ' + k, () => { const a = C.createAnimal(k); a.group.rotation.y = -0.6; a.group.scale.setScalar(1.5); return a; },
+      ['group:group', 'update:fn', 'setAim:fn', 'play:fn', 'lookAt:fn', 'dispose:fn'],
+      (a, f, t) => {
+        // the way game.js drives the thrower: hold the terd at strength 0.03, wind back as the power grows, throw
+        a.lookAt(8, 2.5);
+        if (f >= 10 && f < 30) a.setAim(0.03, 0.8, 0.6, pouchV.set(0.75, 1.2, 0.8));
+        if (f >= 30 && f < 75) { const p = (f - 30) / 45; a.setAim(Math.max(p, 0.03), 0.8, 0.6, pouchV.set(0.75 - 0.8 * p * 1.1, 1.2 - 0.6 * p * 1.1, 0.8)); }
+        if (f === 75) { a.setAim(0, 1, 0, null); a.play('throw'); }
+        if (f === 105) a.play('cheer');
+        if (f === 140) a.play('hop');
+        if (f === 158) a.play('sad');
+        if (f === 170) a.setAim(1, -0.8, -0.5, null);
+        a.update(DT, t);
+      }, [0, 12, 20, 32, 36, 40, 44, 60, 74, 76, 78, 80, 90, 110, 120, 150, 165, 172, 179], { dist: 11, cy: 1.3 });
+    if (o) live.animals.push(o);
+  }
+  if (C && C.createTerd) for (let k = 0; k < 8; k++) {
+    const o = runItem('terd', 'terd ' + k, () => C.createTerd(k),
+      ['group:group', 'update:fn', 'setExpression:fn', 'dispose:fn'],
+      (a, f, t) => {
+        const s = terdState;
+        s.aiming = f >= 30 && f < 60; s.flying = f >= 60 && f < 120; s.spent = f >= 120;
+        s.vx = s.flying ? 12 - (f - 60) * 0.05 : 0; s.vy = s.flying ? 6 - (f - 60) * 0.16 : 0; s.angle = s.spent ? (f - 120) * -0.08 : 0;
+        if (f === 10) a.setExpression('ouch');
+        if (f === 20) a.setExpression('angry');
+        if (f === 100) a.setExpression('effort');
+        if (f === 150) a.setExpression('dizzy');
+        a.update(DT, t, s);
+      }, [0, 15, 31, 33, 36, 45, 61, 63, 90, 121, 123, 126, 140, 179], { dist: 4, cy: 0 },
+      (a, row) => {
+        const r = TERD_R[k];
+        // silhouette of the body alone, upright and at rest, against the collider circle
+        terdState.aiming = false; terdState.flying = false; terdState.spent = false; terdState.vx = 0; terdState.vy = 0; terdState.angle = 0;
+        for (let i = 0; i < 90; i++) a.update(DT, 3 + i * DT, terdState);
+        const b = bbox(a.group, true);
+        row.collider = { r }; row.reach = Math.max(-b.minX, b.maxX, -b.minY, b.maxY);
+        if (row.reach > r * 1.06) fail('terd ' + k, 'body reaches ' + row.reach + ' from the center, collider radius is ' + r);
+        if (row.reach < r * 0.85) warn('terd ' + k + ': body reaches only ' + row.reach + ' of radius ' + r);
+      });
+    if (o) live.terds.push(o);
+  }
+  if (F && F.createEnemy) for (let k = 0; k < 4; k++) {
+    const o = runItem('enemy', 'enemy ' + k, () => F.createEnemy(k),
+      ['group:group', 'update:fn', 'hit:fn', 'dispose:fn'],
+      (a, f, t) => {
+        const s = enemyState;
+        s.hp01 = f < 70 ? 1 : f < 120 ? 0.5 : 0.2;
+        s.threatDist = f >= 30 && f < 60 ? 1.5 : 99; s.threatX = f >= 30 && f < 60 ? -1.2 : -7; s.threatY = f >= 30 && f < 60 ? 0.9 : 1.6;
+        s.vx = f > 100 ? 1 : 0; s.vy = 0;
+        if (f === 50 || f === 100 || f === 150) a.hit(f === 100 ? 1 : 0.5);
+        a.update(DT, t, s);
+      }, [0, 20, 31, 34, 40, 52, 59, 62, 71, 80, 101, 110, 121, 125, 151, 179], { dist: 5, cy: 0 },
+      (a, row) => { row.collider = { w: ENEMY_DIM[k][0], h: ENEMY_DIM[k][1] }; });
+    if (o) live.enemies.push(o);
+  }
+  if (W) {
+    if (W.LAUNCHER_REST_Y !== 1.6) fail('world', 'contract: LAUNCHER_REST_Y must be 1.6, got ' + W.LAUNCHER_REST_Y);
+    if (W.createBlock) for (let m = 0; m < 3; m++) for (let s = 0; s < 3; s++) for (const [w, h] of (s === 1 ? [[0.8, 0.8]] : [[1.6, 0.4], [0.4, 1.6]])) {
+      const label = 'block m' + m + ' s' + s + ' ' + w + 'x' + h;
+      const o = runItem('block', label, () => W.createBlock(m, s, w, h), ['group:group', 'setDamage:fn', 'dispose:fn'],
+        (a, f) => { if (f === 0) a.setDamage(0); if (f === 60) a.setDamage(1); if (f === 120) a.setDamage(2); }, [0, 61, 121, 179], { dist: 5, cy: 0 },
+        (a, row) => {
+          row.collider = { w, h }; const b = row.bbox;
+          const tol = s === 2 ? 0.12 : 0.05;
+          if (Math.abs(b.w - w) > tol || Math.abs(b.h - h) > tol) fail(label, 'outline ' + b.w + ' x ' + b.h + ' does not match the collider ' + w + ' x ' + h);
+          else if (Math.abs(b.w - w) > 0.05 || Math.abs(b.h - h) > 0.05) warn(label + ': outline ' + b.w + ' x ' + b.h + ' vs collider ' + w + ' x ' + h + ' (rounded tips)');
+          if (s !== 1 && Math.abs(b.d - 0.9) > 0.06) warn(label + ': depth ' + b.d + ' (expected 0.9)');
+        });
+      if (o) { try { o.setDamage(0); o.dispose(); } catch (e) { fail(label + ' dispose', e); } }
+    }
+    const X = mods['world-extra'];
+    const statics = [];
+    if (W.createStatic) for (let th = 0; th < 3; th++) statics.push(['static theme ' + th, () => W.createStatic(3, 0.6, th)]);
+    if (X && X.createExtraStatic) for (const th of [1, 3]) statics.push(['static extra theme ' + th, () => X.createExtraStatic(3, 0.6, th)]);
+    for (const [label, make] of statics) {
+      const o = runItem('static', label, make, ['group:group', 'dispose:fn'], () => {}, [0], { dist: 6, cy: 0 },
+        (a, row) => { row.collider = { w: 3, h: 0.6 }; const b = row.bbox; if (Math.abs(b.w - 3) > 0.12 || Math.abs(b.h - 0.6) > 0.12) warn(label + ': outline ' + b.w + ' x ' + b.h + ' vs collider 3 x 0.6'); if (Math.abs(b.d - 1.4) > 0.3) warn(label + ': depth ' + b.d + ' (expected about 1.4)'); });
+      if (o) { try { o.dispose(); } catch (e) { fail(label + ' dispose', e); } }
+    }
+    if (W.createLauncher) for (let th = 0; th < 3; th++) {
+      const o = runItem('launcher', 'launcher theme ' + th, () => W.createLauncher(th), ['group:group', 'forkLeft:vec3', 'forkRight:vec3', 'setPouch:fn', 'update:fn', 'dispose:fn'],
+        (a, f, t) => {
+          if (f < 20) a.setPouch(0, 0, false);
+          else if (f < 80) { const p = (f - 20) / 60; a.setPouch(-0.8 * p * 2.2, 1.6 - 0.6 * p * 2.2, true); }
+          else if (f === 80) a.setPouch(0, 0, false);
+          a.update(DT, t);
+        }, [0, 30, 79, 82, 90, 179], { dist: 7, cy: 1 },
+        (a, row) => { row.forkLeft = a.forkLeft.toArray(); row.forkRight = a.forkRight.toArray(); });
+      if (o) live.launchers.push(o);
+    }
+    const envs = [];
+    if (W.createEnvironment) for (let th = 0; th < 3; th++) envs.push(['environment ' + th, () => W.createEnvironment(th, BOUNDS)]);
+    if (X && X.createSnowEnvironment) envs.push(['environment snow', () => X.createSnowEnvironment(BOUNDS)]);
+    if (X && X.createVolcanoEnvironment) envs.push(['environment volcano', () => X.createVolcanoEnvironment(BOUNDS)]);
+    for (const [label, make] of envs) {
+      const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 1, 700);
+      const o = runItem('environment', label, make, ['group:group', 'update:fn', 'setQuality:fn', 'dispose:fn'],
+        (a, f, t) => {
+          if (f === 0) a.setQuality(2);
+          if (f === 150) a.setQuality(0);
+          if (f === 160) a.setQuality(1);
+          if (f === 170) a.setQuality(2);
+          cam.position.set(-6 + f * 0.06, 5, 30); cam.lookAt(cam.position.x, 3.5, 0); cam.updateMatrixWorld();
+          a.update(DT, t, cam);
+        }, [0, 90, 149, 179], { dist: 26, cy: 3.5, lift: 0.6, cx: 0.5 },
+        (a, row) => { const b = row.bbox; if (b.minY > -19.5) warn(label + ': nothing below y = ' + b.minY + ' (lead asked for the ground or water front to reach -20)'); });
+      if (o) live.envs.push({ o, cam });
+    }
+  }
+  if (V && V.createVfx) {
+    const row = { type: 'vfx', label: 'vfx', ok: true, budget: [10, 700] };
+    try {
+      const vscene = new THREE.Scene(); createLighting(vscene, 0);
+      const before = new Set(vscene.children);
+      const v = V.createVfx(vscene, { tier: 2 });
+      need(v, ['splat:fn', 'stain:fn', 'debris:fn', 'poof:fn', 'explosion:fn', 'trail:fn', 'acid:fn', 'dust:fn', 'confetti:fn', 'ring:fn', 'update:fn', 'clear:fn', 'setQuality:fn', 'dispose:fn'], 'vfx');
+      const added = vscene.children.filter((c) => !before.has(c));
+      const ims = [], others = [];
+      const scan = () => { ims.length = 0; others.length = 0; for (const c of vscene.children) if (!before.has(c)) c.traverse((n) => { if (n.isInstancedMesh) ims.push(n); else if (n.isMesh) others.push(n); }); };
+      scan();
+      const drawn = () => { let n = 0; for (const m of ims) if (m.visible) n += m.count; return n; };
+      const targets = [];
+      for (let i = 0; i < 40; i++) { const g = new THREE.Group(); g.position.set(i * 0.3 - 6, 2, 0); g.rotation.z = i * 0.2; vscene.add(g); targets.push(g); before.add(g); }
+      let peak = 0;
+      const tick = (f) => { guarded(() => v.update(DT, f * DT)); scan(); peak = Math.max(peak, drawn()); };
+      let f = 0;
+      // every call once, at both time scales
+      for (let k = 0; k < 8; k++) { v.splat(k - 4, 1.2, k, 0, 1, 0.8); v.splat(k - 4, 0.1, k, -0.7, 0.7, 1); v.stain(targets[k], 0.1, 0.05, k); v.stain(targets[k], -0.1, 0, k, 0.4); }
+      for (; f < 20; f++) tick(f);
+      for (let m = 0; m < 3; m++) for (let s = 0; s < 3; s++) v.debris(m * 2 - 2, 2 + s, m, s, 1.6, 0.4, 0.3);
+      for (let k = 0; k < 4; k++) v.poof(k * 2 - 3, 1.5, k);
+      for (; f < 50; f++) { for (let k = 0; k < 8; k++) v.trail(-5 + f * 0.2, 2 + k * 0.3, 12, 3, k); tick(f); }
+      v.explosion(0, 2, 2.2); v.ring(2, 2, 0.9); v.acid(-2, 0.2, 1.4, 3); v.dust(1, 0.05, 1); v.confetti(0, 3);
+      for (; f < 80; f++) tick(f);
+      // stress: far more than a level ever triggers in one go; the pools have to cap and recycle
+      for (let n = 0; n < 12; n++) { v.splat(n - 6, 1, n % 8, 0, 1, 1); v.debris(n - 6, 2, n % 3, n % 3, 2, 0.5, n); v.poof(n - 6, 3, n % 4); v.explosion(n - 6, 2, 2); v.confetti(n - 6, 4); v.dust(n - 6, 0.1, 1); v.acid(n - 6, 0.2, 1.2, 2); }
+      for (let i = 0; i < 40; i++) for (let n = 0; n < 5; n++) v.stain(targets[i], n * 0.05, 0, (i + n) % 8);
+      for (; f < 140; f++) tick(f);
+      row.instancedMeshes = ims.length; row.otherMeshes = others.length; row.peakInstancesDrawn = peak;
+      row.capacity = ims.reduce((n, m) => n + m.instanceMatrix.count, 0);
+      // stains are parented to the objects they sit on: count what that costs
+      let stainMeshes = 0;
+      for (const g of targets) g.traverse((n) => { if (n.isMesh) stainMeshes++; });
+      row.stainMeshes = stainMeshes;
+      v.setQuality(0); v.splat(0, 1, 0, 0, 1, 1); tick(f++); v.setQuality(1); v.splat(0, 1, 0, 0, 1, 1); tick(f++); v.setQuality(2);
+      for (; f < FRAMES; f++) tick(f);
+      // let every particle die: whatever is still drawn is a persistent decal pool, not live particles
+      const peaks = ims.map((m) => m.instanceMatrix.count);
+      for (let i = 0; i < 480; i++) guarded(() => v.update(DT, (f + i) * DT));
+      scan();
+      let particleCap = 0, decalCap = 0;
+      ims.forEach((m, i) => { if (m.visible && m.count > 0) decalCap += peaks[i]; else particleCap += peaks[i]; });
+      row.particleCapacity = particleCap; row.decalCapacity = decalCap;
+      v.clear(); scan(); row.afterClearDrawn = drawn();
+      row.drawCalls = ims.length + others.length; row.triangles = 0;
+      for (const m of ims) { const g = m.geometry; row.triangles += Math.round(((g.index ? g.index.count : g.attributes.position.count) / 3) * m.instanceMatrix.count); }
+      if (ims.length > 10) { row.ok = false; fail('vfx', ims.length + ' InstancedMesh (budget 10)'); }
+      if (others.length > 0) warn('vfx: ' + others.length + ' non-instanced mesh(es) in the vfx layer');
+      if (particleCap > 700) { row.ok = false; fail('vfx', 'particle pools hold ' + particleCap + ' instances (budget 700 live particles)'); }
+      if (stainMeshes > 0) warn('vfx: stains are separate meshes, one draw call each (' + stainMeshes + ' on the stress targets, cap 90)');
+      live.vfx = v; live.vscene = vscene; live.targets = targets;
+    } catch (e) { row.ok = false; fail('vfx', e); }
+    report.items.push(row);
+  }
+}
+
+// Phase B: the same calls game.js makes every frame, on prebuilt state, with nothing else going on.
+let bt = 100, bf = 0;
+function stepLive(n) {
+  guard.on = true; guard.update = true;
+  try {
+    for (let i = 0; i < n; i++) {
+      bt += DT; bf++;
+      const p = 0.5 + 0.5 * Math.sin(bt * 2);
+      for (let k = 0; k < live.animals.length; k++) { const a = live.animals[k]; a.lookAt(8, 2.5); a.setAim(Math.max(p, 0.03), 0.8, 0.6, pouchV.set(0.75 - 0.8 * p * 1.1, 1.2 - 0.6 * p * 1.1, 0.8)); a.update(DT, bt); }
+      terdState.aiming = false; terdState.flying = true; terdState.spent = false; terdState.vx = 12; terdState.vy = 3 * Math.cos(bt); terdState.angle = bt;
+      for (let k = 0; k < live.terds.length; k++) live.terds[k].update(DT, bt, terdState);
+      enemyState.hp01 = 0.5; enemyState.threatDist = 1.5; enemyState.threatX = Math.sin(bt) * 2; enemyState.threatY = 1;
+      for (let k = 0; k < live.enemies.length; k++) live.enemies[k].update(DT, bt, enemyState);
+      for (let k = 0; k < live.launchers.length; k++) { live.launchers[k].setPouch(-p * 1.5, 1.6 - p, true); live.launchers[k].update(DT, bt); }
+      for (let k = 0; k < live.envs.length; k++) live.envs[k].o.update(DT, bt, live.envs[k].cam);
+      const v = live.vfx;
+      if (v) {
+        for (let k = 0; k < 6; k++) v.trail(Math.sin(bt + k) * 5, 3 + k * 0.2, 12, 3, k);
+        const e = bf % 90;
+        if (e === 0) v.splat(0, 1, bf % 8, 0, 1, 1); else if (e === 10) v.debris(1, 2, bf % 3, 0, 1.6, 0.4, 0.2); else if (e === 20) v.poof(-1, 2, bf % 4);
+        else if (e === 30) v.explosion(0, 2, 2); else if (e === 40) v.dust(2, 0.1, 1); else if (e === 50) v.confetti(0, 3); else if (e === 60) v.ring(1, 1, 1);
+        else if (e === 70) v.acid(0, 0.2, 1.2, 1); else if (e === 80) v.stain(live.targets[bf % 40], 0, 0, bf % 8);
+        v.update(DT, bt);
+      }
+    }
+  } finally { guard.on = false; guard.update = false; }
+  return bf;
+}
+
+// Phase C: a level laid out the way web/src/game.js does it (thrower at 1.5x holding its terd, no slingshot).
+function cast(theme = 0, variant = 0, zoom = 0) {
+  const C = mods.creatures, F = mods.foes, W = mods.world, V = mods.vfx, X = mods['world-extra'];
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color([0x49d0ee, 0xf3b7cf, 0x241845, 0xf08a4f][theme]);
+  const light = createLighting(scene, theme);
+  light.setBounds(BOUNDS.minX, BOUNDS.maxX, BOUNDS.maxY);
+  renderer.shadowMap.enabled = true;
+  const lx = -7, ly = 1.6, upd = [];
+  let env = null;
+  try {
+    if (theme === 1 && X && X.createSnowEnvironment) env = X.createSnowEnvironment(BOUNDS);
+    else if (theme === 3 && X && X.createVolcanoEnvironment) env = X.createVolcanoEnvironment(BOUNDS);
+    else if (W && W.createEnvironment) env = W.createEnvironment(Math.min(theme, 2), BOUNDS);
+  } catch (e) { fail('cast environment ' + theme, e); }
+  if (env) scene.add(env.group);
+  else { const fl = new THREE.Mesh(new THREE.BoxGeometry(90, 7, 17), new THREE.MeshStandardMaterial({ color: [0x7ed321, 0xe8f0ff, 0x4a5a4a, 0x5b4a40][theme], roughness: 0.95 })); fl.position.set(0, -3.5, -5.5); fl.receiveShadow = true; scene.add(fl); }
+  const put = (api, x, y, a = 0, scale = 1, z = 0) => { const h = new THREE.Group(); h.add(api.group); h.position.set(x, y, z); h.rotation.z = a; h.scale.setScalar(scale); scene.add(h); return api; };
+  // variant 0: holding, 1: wound back at 85 percent power, 2: a lineup of all six throwers instead of the level
+  const pull = variant === 1 ? 0.85 : 0, ang = 0.62;
+  const px = lx - 0.85 - Math.cos(ang) * pull * 1.1, py = 1.2 - Math.sin(ang) * pull * 1.1;
+  const order = [[0, 3, 1], [1, 0, 2], [3, 2, 0], [2, 1, 3]][theme] || [0, 1, 2];
+  if (C && variant !== 2) {
+    order.forEach((kind, i) => {
+      const a = C.createAnimal(kind);
+      a.group.rotation.y = -0.6;
+      if (i === 0) { a.group.position.set(lx - 1.6, 0, -0.5); a.group.scale.setScalar(1.5); }
+      else a.group.position.set(lx - 2.2 - 1.3 * i, 0, -1.6 - 0.5 * i);
+      scene.add(a.group);
+      upd.push((t) => { a.lookAt(9, 2.5); if (i === 0) a.setAim(Math.max(pull, 0.03), Math.cos(ang), Math.sin(ang), pouchV.set(px, py, 0.3)); a.update(DT, t); });
+    });
+    const loaded = put(C.createTerd(order[0]), px, py, 0, 1.15, 0.3);
+    upd.push((t) => { terdState.flying = false; terdState.spent = false; terdState.aiming = pull > 0; terdState.vx = 0; terdState.vy = 0; loaded.update(DT, t, terdState); });
+    // one of each terd in flight along an arc, plus the sub-projectiles
+    [0, 1, 2, 3, 4, 5, 6, 7].forEach((k, i) => {
+      const x = -4.6 + i * 1.05, y = 5.2 - (i - 2.2) * (i - 2.2) * 0.22, vx = 11, vy = (2.2 - i) * 2.2;
+      const td = put(C.createTerd(k), x, y, 0, k < 6 ? 1.15 : 1);
+      const s = { vx, vy, angle: 0, flying: true, spent: false, aiming: false };
+      upd.push((t) => td.update(DT, t, s));
+    });
+  }
+  if (C && variant === 2) {
+    [0, 1, 2, 3, 4, 5].forEach((kind, i) => {
+      const a = C.createAnimal(kind);
+      a.group.rotation.y = -0.6; a.group.position.set(-8.2 + i * 3.1, 0, -0.5); a.group.scale.setScalar(1.5);
+      scene.add(a.group);
+      const hold = new THREE.Vector3(a.group.position.x + 0.75, 1.2, 0.3);
+      const td = put(C.createTerd(kind), hold.x, hold.y, 0, 1.15, 0.3);
+      upd.push((t) => { a.lookAt(9, 2.5); a.setAim(i % 2 ? 0.9 : 0.03, 0.8, 0.6, i % 2 ? pouchV.set(hold.x - 0.75, hold.y - 0.6, 0.3) : hold); a.update(DT, t);
+        if (i % 2) td.group.parent.position.set(hold.x - 0.75, hold.y - 0.6, 0.3);
+        terdState.flying = false; terdState.spent = false; terdState.aiming = i % 2 === 1; terdState.vx = 0; terdState.vy = 0; td.update(DT, t, terdState); });
+    });
+  }
+  // a small fort: every material and shape, statics, and the whole Clean Team
+  const blocks = [];
+  if (W && W.createBlock && variant !== 2) {
+    const B = (m, s, x, y, w, h, a = 0, dmg = 0) => { const b = put(W.createBlock(m, s, w, h), x, y, a); b.setDamage(dmg); blocks.push({ b, x, y, w, h }); return b; };
+    B(0, 0, 3.0, 0.9, 0.3, 1.8); B(0, 0, 5.0, 0.9, 0.3, 1.8, 0, 1); B(0, 0, 4.0, 1.95, 2.6, 0.3);
+    B(1, 0, 3.4, 2.7, 0.3, 1.2); B(1, 0, 4.6, 2.7, 0.3, 1.2, 0, 1); B(1, 0, 4.0, 3.45, 1.8, 0.3, 0, 2);
+    B(0, 2, 4.0, 3.93, 1.2, 1.0);
+    B(2, 0, 7.2, 0.5, 1.0, 1.0); B(2, 0, 8.3, 0.5, 1.0, 1.0, 0, 2); B(2, 0, 7.75, 1.2, 2.2, 0.4, 0, 1);
+    B(0, 0, 6.1, 0.45, 0.9, 0.9); B(0, 1, 9.5, 0.4, 0.8, 0.8); B(1, 0, 2.1, 0.4, 0.8, 0.8); B(1, 2, 7.75, 1.73, 1.0, 1.0); B(2, 1, 10.6, 0.45, 0.9, 0.9);
+  }
+  if (variant !== 2) {
+    try {
+      if ((theme === 1 || theme === 3) && X && X.createExtraStatic) put(X.createExtraStatic(3.2, 0.5, theme), 0.2, 2.6);
+      else if (W && W.createStatic) put(W.createStatic(3.2, 0.5, Math.min(theme, 2)), 0.2, 2.6);
+    } catch (e) { fail('cast static', e); }
+  }
+  if (F && F.createEnemy && variant !== 2) {
+    const E = (k, x, y, hp, near) => { const e = put(F.createEnemy(k), x, y); const s = { hp01: hp, vx: 0, vy: 0, threatX: near ? x - 1.2 : lx, threatY: near ? y + 0.9 : ly, threatDist: near ? 1.5 : 99 }; upd.push((t) => e.update(DT, t, s)); return e; };
+    E(0, 4.0, 0.45, 1, false); E(1, 4.0, 2.52, 1, variant === 1); E(2, -0.5, 3.325, 0.5, false); E(3, 0.9, 3.6, 1, false); E(0, 7.75, 1.85 + 0.02, 0.2, false); E(2, 9.5, 1.275, 1, true);
+  }
+  let v = null;
+  if (V && V.createVfx) {
+    v = V.createVfx(scene, { tier: 2 });
+    upd.push((t) => v.update(DT, t));
+  }
+  const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 1, 700);
+  const aspect = innerWidth / innerHeight, TAN = Math.tan((30 * Math.PI) / 360);
+  // zoom 1 frames only the thrower and the terd in its hand
+  const x0 = zoom ? lx - 3.6 : lx - 3.3, x1 = zoom ? lx + 2.6 : 11.6, need = zoom ? 4.4 : 7.6;
+  const g = Math.min(0.3, Math.max(0.19, 0.3 + (0.19 - 0.3) * ((aspect - 0.6) / 1.0)));
+  let dist = (x1 - x0) / 2 / (TAN * aspect);
+  dist = Math.max(dist, need / ((1 - g) * 2 * TAN));
+  const H = 2 * dist * TAN, cy = H * (0.5 - g), cx = (x0 + x1) / 2;
+  cam.position.set(cx, cy + dist * 0.05, dist); cam.lookAt(cx, cy, 0); cam.updateMatrixWorld();
+  let t = 0;
+  const run = (frames) => { for (let i = 0; i < frames; i++) { t += DT; for (const u of upd) u(t); if (env) env.update(DT, t, cam); } };
+  const fx = () => {
+    if (!v) return;
+    v.splat(3.0, 1.2, 0, -1, 0, 1); v.splat(-2.5, 0.05, 2, 0, 1, 1); v.splat(8.3, 1.0, 3, -0.7, 0.7, 0.8);
+    blocks.slice(0, 6).forEach(({ b }, i) => v.stain(b.group, 0, 0, i % 6));
+    v.debris(6.0, 3.2, 0, 0, 1.6, 0.3, 0.4); v.debris(9.0, 3.4, 1, 0, 1.2, 0.3, 0.2); v.debris(10.4, 2.2, 2, 0, 1, 1, 0);
+    v.poof(6.4, 2.0, 0); v.explosion(1.6, 5.0, 2.0); v.dust(5.6, 0.05, 1); v.acid(8.9, 0.15, 1.1, 4); v.confetti(-5.0, 4.2); v.ring(-2.0, 4.6, 0.9);
+    for (let k = 0; k < 6; k++) for (let n = 0; n < 6; n++) v.trail(-4.6 + k * 1.05 - n * 0.2, 5.2 - (k - 2.2) * (k - 2.2) * 0.22 - n * 0.02 * (2.2 - k), 11, (2.2 - k) * 2.2, k);
+  };
+  const draw = () => { renderer.render(scene, cam); if (renderer.info && renderer.info.reset) renderer.info.reset(); renderer.render(scene, cam); return { backend: report.backend, ...renderInfo(renderer) }; };
+  run(40);
+  return { run, fx, draw, scene, cam };
+}
+
+window.__smoke = {
+  report,
+  ready: (async () => {
+    try {
+      const made = await createRenderer(document.getElementById('stage'), { prefer: q.get('backend') || 'webgl' });
+      renderer = made.renderer; report.backend = made.backend;
+      renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight, false);
+      renderer.shadowMap.enabled = false;
+      mscene = new THREE.Scene(); mscene.background = new THREE.Color(0x8fd0f5);
+      createLighting(mscene, 0).key.castShadow = false;
+      mcam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 700);
+      const b0 = measureRaw(null, 7, 0.8, 0.5, 0); base.drawCalls = b0.drawCalls; base.triangles = b0.triangles; report.outputPass = b0;
+      for (const name of MODS) { try { mods[name] = await import(`/web/src/render/${name}.js`); } catch (e) { fail('import ' + name, e); } }
+      if (q.get('only') !== 'cast') phaseA();
+    } catch (e) { fail('smoke page', e); }
+    return report;
+  })(),
+  warm(n) { try { return stepLive(n); } catch (e) { fail('update loop', e); return -1; } },
+  steps(n) { try { return stepLive(n); } catch (e) { fail('update loop', e); return -1; } },
+  finish() {
+    for (const list of [live.animals, live.terds, live.enemies, live.launchers]) for (const o of list) { try { o.dispose(); } catch (e) { fail('dispose', e); } }
+    for (const e of live.envs) { try { e.o.dispose(); } catch (err) { fail('environment dispose', err); } }
+    if (live.vfx) { try { live.vfx.dispose(); } catch (e) { fail('vfx dispose', e); } }
+    return report;
+  },
+  cast(theme, variant, zoom) { try { window.__cast = cast(theme, variant, zoom); return true; } catch (e) { fail('cast scene', e); return false; } },
+  castRun(n) { try { window.__cast.run(n); return true; } catch (e) { fail('cast run', e); return false; } },
+  castFx() { try { window.__cast.fx(); return true; } catch (e) { fail('cast fx', e); return false; } },
+  castDraw() { try { return window.__cast.draw(); } catch (e) { fail('cast draw', e); return null; } }
+};
+</script></body></html>

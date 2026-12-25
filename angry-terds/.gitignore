@@ -1,0 +1,16 @@
+# dependencies and build outputs (site/ is kept: it is what terds.ruv.io serves)
+node_modules/
+target/
+dist/
+build/
+__pycache__/
+*.pyc
+
+# The reference paintings stay out of the repository. The game's own sprites, cut from them, are in web/assets.
+docs/style/ref-*.png
+
+# Working captures and intermediate renders: hundreds of megabytes. A few screenshots are in docs/screens/.
+artifacts/visual/
+artifacts/probe/
+artifacts/art/
+artifacts/audio/

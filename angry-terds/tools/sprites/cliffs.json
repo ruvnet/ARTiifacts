@@ -1,0 +1,6 @@
+{
+ "lagoon_clean": { "cliff_0": [0, 812, 560, 1034] },
+ "snow_clean": { "cliff_1": [60, 912, 440, 1092] },
+ "sewer_clean": { "cliff_2": [0, 858, 452, 1094] },
+ "volcano_clean": { "cliff_3": [0, 868, 440, 1090] }
+}
