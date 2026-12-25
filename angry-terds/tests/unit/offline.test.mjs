@@ -33,6 +33,7 @@ test('offline: the line in Settings', () => {
   assert.equal(offlineWords({ ...base, phase: 'failed', have: 120 }), 'Offline play: 120 of 134 files saved. Tap to fetch the rest.');
   assert.equal(offlineWords({ ...base, phase: 'none' }), 'Offline play is not available in this browser.');
   assert.equal(offlineWords({ ...base, phase: 'ready', update: true }), 'A new version is ready. Tap to switch to it.', 'a waiting release comes first');
+  assert.equal(offlineWords({ ...base, phase: 'ready', update: true, stale: true }), 'A new version has taken over. Tap to load it.', 'and one that has already taken over comes before that');
   assert.equal(offlineWords(null), '', 'inside Claude there is no line');
 });
 
@@ -45,15 +46,15 @@ test('offline: a stored address is read as a path inside the site, wherever the 
 
 // ---- the bookkeeping, with a browser made of maps
 function browser({ kept = [], saver = false, controller = true, fail = [] } = {}) {
-  const store = new Set(kept.map((p) => 'https://terds.ruv.io/' + p)), asked = [], persisted = [];
+  const store = new Set(kept.map((p) => 'https://terds.ruv.io/' + p)), asked = [], persisted = [], reloads = [];
   const env = {
-    location: { href: 'https://terds.ruv.io/' }, document: { hidden: false },
+    location: { href: 'https://terds.ruv.io/', reload: () => reloads.push(1) }, document: { hidden: false },
     navigator: { serviceWorker: { ready: Promise.resolve(), controller: controller ? {} : null }, connection: { saveData: saver }, storage: { persist: async () => { persisted.push(1); return true; } } },
     caches: { open: async () => ({ keys: async () => [...store].map((url) => ({ url })) }) },
     fetch: async (url) => { asked.push(url); if (fail.includes(url)) throw new TypeError('Failed to fetch'); store.add('https://terds.ruv.io' + url); return { ok: true, arrayBuffer: async () => new ArrayBuffer(0) }; },
     matchMedia: () => ({ matches: false }),
   };
-  return { env, store, asked, persisted };
+  return { env, store, asked, persisted, reloads };
 }
 const SIZES = Object.fromEntries(PATHS.map((p, i) => [p, 100 + i]));
 const site = () => ({ build: 'abc123', sizes: SIZES, waiting: false, update: () => true });
@@ -108,6 +109,17 @@ test('offline: a waiting release changes the line, and a tap takes it', async ()
   s.waiting = true; s.onchange();
   assert.equal(off.words(), 'A new version is ready. Tap to switch to it.');
   assert.equal(off.tap(), 'update'); assert.equal(took, 1); assert.equal(b.asked.length, 0);
+});
+
+test('offline: when another tab has switched the release, this page stops storing and a tap loads it again', async () => {
+  const b = browser({ kept: ['index.html'] }), s = site();
+  const off = createOffline(s, { boot: { files: GROUPS, busy: false }, env: b.env });
+  await off.look(); assert.equal(off.state.have, 1);
+  s.stale = true; s.onchange();
+  assert.equal(off.words(), 'A new version has taken over. Tap to load it.');
+  await off.save({ asked: true });
+  assert.equal(b.asked.length, 0, 'nothing is fetched into a store that has been replaced');
+  assert.equal(off.tap(), 'reload'); assert.equal(b.reloads.length, 1);
 });
 
 test('offline: a browser without service workers gets a plain line and no errors', async () => {

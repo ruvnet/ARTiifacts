@@ -46,7 +46,12 @@ for (const [W, H, what] of FRAMES) for (const three of [false, true]) {
     const wider = (el, face) => el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > face.getBoundingClientRect().width + 0.5;
     const spill = btns.filter(({ face, label, small }) => face && (wider(label, face) || wider(small, face))).map((b) => b.id);
     const k = parseFloat(getComputedStyle(title).getPropertyValue('--menu-k')) || 1, b = box.getBoundingClientRect(), n = inner.getBoundingClientRect();
-    const art = document.getElementById('title-art').getBoundingClientRect(), logo = document.getElementById('title-logo').getBoundingClientRect(), play = document.getElementById('btn-play').getBoundingClientRect();
+    // The picture drifts slowly by design (art-drift: up to 4.5% larger, a little to the left), by the wall clock. This
+    // suite checks where it is laid out, so the drift is stopped first: on a slow machine it had moved the left edge
+    // 3.5 px out of the frame by the time of the reading, and the check for "on the left" failed for no fault.
+    const picture = document.getElementById('title-art');
+    for (const move of picture.getAnimations()) move.cancel();
+    const art = picture.getBoundingClientRect(), logo = document.getElementById('title-logo').getBoundingClientRect(), play = document.getElementById('btn-play').getBoundingClientRect();
     const small = [...inner.querySelectorAll('.row2 small')].filter((el) => getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0).length;
     return { wide: title.classList.contains('wide'), small, k, box: R(b), menu: R(n), own: [inner.offsetWidth, inner.offsetHeight], art: R(art), logo: R(logo), play: R(play), out, over, spill, count: btns.length };
   });

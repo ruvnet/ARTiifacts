@@ -40,7 +40,7 @@ and trade them as short codes.
 ## Layout
 
 ```
-docs/             DESIGN.md, CONTRACT.md, GOAL_PLAN.md, adr/ADR-001..031, style/STYLE.md, screens/
+docs/             DESIGN.md, CONTRACT.md, GOAL_PLAN.md, REVIEW-2026-12-25.md, adr/ADR-001..031, style/STYLE.md, screens/
 crates/terd-core  Rust core: physics, damage, abilities, scoring (cargo tests in tests/)
 web/boot.js       first script of the page: downloads, progress, the loading screen
 web/src/sim       constants.js, core.js (WASM wrapper), session.js (turn rules, renderer-free)
@@ -58,7 +58,8 @@ site/             the built site, as terds.ruv.io serves it (made by tools/site.
 deploy/           worker.js (the Cloudflare Worker behind terds.ruv.io), wrangler.jsonc, README.md (release, roll back)
 web/assets        the sprites (WebP) and manifest.json, produced by tools/sprites
 tools             build.mjs, site.mjs, build-wasm.mjs, solve.mjs, shot.mjs, gallery, sprites/ (matte, plates, build_assets)
-tests/unit        node:test suites (core ABI, session rules, levels, audio, shell rules, sprite layout maths, controls)
+tests/unit        node:test suites (core ABI, session rules, levels, audio, shell rules, sprite layout maths, controls,
+                  the site's Worker and service worker)
 tests/visual      headless Chrome validation of the built page (stepped clock, real pointer input)
 artifacts         TDD logs, reports, captures, final-evidence.md
 ```
@@ -136,8 +137,11 @@ Vibration (where the device has it) can be switched off in Settings.
 - Sprites are as sharp as the paintings: small pieces (blocks, toilets) soften on large screens.
 - The animal and toilet voices are synthesized (tools/audio/throat.mjs), not recordings.
 - The living title is drawn on upright screens only; wide screens show the still painting.
-- Tested in headless Chrome on a software GPU (WebGL2 and WebGPU) and in the artifact viewer; not on a phone.
+- Tested in headless Chrome on a software GPU (WebGL2 and WebGPU), in desktop Chrome, and in the artifact viewer; not on a phone.
 - The audio mix was checked by analysis only, not by ear.
+- A pasted level code is checked by replaying its proof in one go: a long or hostile one can hold the page for a second or two.
+- Offline play was tested in headless Chrome and in desktop Chrome, not on a phone. Safari may clear a site that is not
+  on the Home Screen after weeks without a visit.
 
 ## Third parties
 

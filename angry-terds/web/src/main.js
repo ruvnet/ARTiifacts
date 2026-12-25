@@ -21,7 +21,7 @@ import { createEditor } from './ui/editor.js';
 import { loadShop, storeShop } from './shop.js';
 import { nameOf, packLevel, problems as buildProblems, proofFrom, proven, standing, starsFor, tallest, toLevel, unpackLevel } from './levels/custom.js';
 import { packReplay, unpackReplay } from './share/replay-code.js';
-import { runTape } from './sim/replay.js';
+import { runTape, validTape } from './sim/replay.js';
 import { replay as playShots, rngOf, solveInSlices, stability, thresholds } from './sim/solver.js';
 import { askForLevel, gone, sampler, sorry } from './ask.js';
 import { askCoach, lineFor, outcome, think } from './coach.js';
@@ -155,7 +155,8 @@ function stageOf(ref) {
   if (ref.daily != null) return dailyStage(ref.daily);
   if (ref.endless) return endlessStage(ref.endless.seed, Math.max(1, ref.endless.n));
   const level = unpackLevel(ref.custom);
-  return level ? toLevel(level.build) : null;
+  // a stranger's level has no star scores of its own: they come from the game that proved it can be won
+  return level ? { ...toLevel(level.build), stars: level.proof ? starsFor(level.proof.score) : [0, 0] } : null;
 }
 /** Plays a recorded game back: { stage, tape, from } where `from` is where to go when the show is over. */
 function watchGame(show) {
@@ -268,14 +269,17 @@ async function askGo(wish) {
   ui.askStatus('Claude is building. This can take a minute.', false, true);
   try {
     const made = await askForLevel(sample, wish, WORLD_NAMES, { signal: call.signal });
+    if (asking !== call) return;                                                  // the sheet was closed meanwhile, and perhaps asked again
     // Claude's answer is a wish list, not a level: the physics says whether it stands and whether it can be beaten.
     // Both checks run on a world of their own, a little at a time, so the bench behind the sheet is never touched.
     ui.askStatus('Checking that it stands.', false, true);
     bench2 ??= await core.twin();
+    if (asking !== call) return;
     const stood = standing(bench2, made.build, stability);
     if (!stood) throw { code: 'no_level' };
     ui.askStatus('Checking that it can be beaten.', false, true);
     const line = await solveInSlices(bench2, toLevel(stood), { signal: call.signal, budget: SOLVE_MS });
+    if (asking !== call) return;
     if (call.signal.aborted) throw { code: 'cancelled' };
     const proof = line ? proofFrom(bench2, stood, line.shots, playShots, runTape) : null;
     asking = null;
@@ -284,6 +288,7 @@ async function askGo(wish) {
     shop.name = made.name; shop.proof = proof; storeShop(shop); showBench();
     editor.setNote(proof ? made.hint || 'It can be beaten. Tap PLAY.' : 'The game could not beat this one itself. Try it, or ask again.', !proof);
   } catch (e) {
+    if (asking !== call) return;                                                  // an older call ending late: the newer one keeps the sheet
     asking = null;
     const code = e && e.code, say = code === 'no_level' ? 'That one would not stand up. Ask again, or change the wish.' : sorry(code);
     if (!code) console.warn('Ask Claude: ' + ((e && e.message) || e));
@@ -421,6 +426,8 @@ function hotScreen() {
 }
 
 function showTitle() {
+  // on the site: another tab switched to a newer release while this one was mid-game. Between games is the moment to follow.
+  if (globalThis.terdSite && globalThis.terdSite.stale) { location.reload(); return; }
   coachStop();
   app.screen = 'title'; app.level = -1; app.stage = null;
   ui.show('title'); ui.modal(null); signs();
@@ -496,7 +503,13 @@ const handlers = {
   askGo, askClose: closeAsk,
   /** The result sheet's small buttons: see that game again, or get a code for it. */
   watch: () => { if (lastGame) watchGame({ stage: lastGame.stage, tape: lastGame.tape, from: lastGame.from, back: lastGame }); },
-  share: () => { app.sheetBack = 'result'; if (lastGame) ui.showCodes({ mine: packReplay(lastGame), what: lastGame.won ? 'A replay of that game. Whoever pastes it sees every throw.' : 'A replay of that game, misses and all.' }); },
+  share: () => {
+    app.sheetBack = 'result';
+    if (!lastGame) return;
+    // a game left standing for a quarter of an hour does not fit the code's limits: say so, rather than hand out a code nobody can open
+    if (!validTape(lastGame.tape)) { ui.showCodes(); ui.codeStatus('That game ran too long to fit in a code. A game of under 15 minutes will.', true); return; }
+    ui.showCodes({ mine: packReplay(lastGame), what: lastGame.won ? 'A replay of that game. Whoever pastes it sees every throw.' : 'A replay of that game, misses and all.' });
+  },
   stopWatch: () => endWatch(),
   decree: openDecree, decreeGo, decreeClose: closeDecree,
   coach, coachAsk,
@@ -586,7 +599,8 @@ function endOfDaily(r, left) {
 
 /** A level from the Workshop or from a code. The builder's own win is the proof that goes into its code. */
 function endOfCustom(r, left) {
-  if (app.mine && r.won && (!shop.proof || r.score > shop.proof.score)) { shop.proof = { score: r.score, tape: game.session.tape.map((t) => ({ ...t })) }; storeShop(shop); }
+  // a win on the bench is the level's proof, if it fits a code (a game left standing for 15 minutes does not)
+  if (app.mine && r.won && (!shop.proof || r.score > shop.proof.score) && validTape(game.session.tape)) { shop.proof = { score: r.score, tape: game.session.tape.map((t) => ({ ...t })) }; storeShop(shop); }
   const sub = !r.won ? leftLine(left) : app.mine ? 'It can be beaten. Now it has a code to pass on.' : bonusLine(r);
   if (app.mine) return { heading: r.won ? 'It works!' : 'Squeaky clean', sub, retry: true, main: { label: 'WORKSHOP', icon: 'back', act: 'bench' }, more: r.won ? { label: 'GET ITS CODE', act: 'levelcode' } : null };
   return { heading: r.won ? CHEER[r.stars] : 'Squeaky clean', sub, retry: r.won, more: { label: 'REBUILD IT', act: 'rebuild' },

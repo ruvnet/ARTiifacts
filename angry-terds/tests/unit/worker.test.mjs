@@ -137,6 +137,15 @@ test('worker: a list that is not the one the release names stops everything', as
   assert.equal(w.kv.size, 0);
 });
 
+test('worker: a store that cannot be written to does not stop the site: the checked list and file are served all the same', async () => {
+  const w = world();
+  w.env.FILES.put = async () => { throw new Error('KV PUT failed: 429 Too Many Requests'); };
+  const page = await w.ask('/');
+  assert.equal(page.status, 200); assert.equal(await page.text(), SITE['index.html']);
+  assert.equal((await w.ask('/app.js')).status, 200);
+  assert.equal(w.kv.size, 0);
+});
+
 test('worker: GitHub being away gives a plain 502 that says to try again, never a stack trace', async () => {
   const w = world(() => ({}));
   const r = await w.ask('/');

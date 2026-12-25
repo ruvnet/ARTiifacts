@@ -14,6 +14,9 @@ const STORE = 'terds-' + BUILD;
 const START = ['index.html', 'app.js', 'three.js', 'core.wasm'];           // without these there is no page
 const ROOT = new URL('./', self.location.href).pathname;                   // the folder the site lives in, usually "/"
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+// What a stored answer keeps of the server's: its type, and for the page the policy it was sent with. A page served
+// from the store must be held to the same Content-Security-Policy as one served by the Worker.
+const KEEP = ['content-type', 'content-security-policy', 'cross-origin-opener-policy', 'x-content-type-options', 'referrer-policy', 'permissions-policy', 'etag', 'x-terds-release'];
 
 /**
  * One file of this build from the network, kept only if it is the one the list names.
@@ -28,7 +31,10 @@ async function fresh(path) {
     if (!res.ok) throw new Error(`${path}: ${res.status}`);
     const body = await res.arrayBuffer();
     if (body.byteLength === bytes && hex(await crypto.subtle.digest('SHA-256', body)) === sha) {
-      return new Response(body, { status: 200, headers: { 'content-type': res.headers.get('content-type') || 'application/octet-stream', 'content-length': String(bytes) } });
+      const headers = new Headers({ 'content-length': String(bytes) });
+      for (const name of KEEP) { const value = res.headers.get(name); if (value) headers.set(name, value); }
+      if (!headers.has('content-type')) headers.set('content-type', 'application/octet-stream');
+      return new Response(body, { status: 200, headers });
     }
   }
   throw new Error(`${path}: not this build's file`);
@@ -62,16 +68,26 @@ self.addEventListener('fetch', (event) => {
   const path = pathOf(event.request);
   if (!path) return;                                                        // not ours: the browser deals with it as usual
   event.respondWith((async () => {
-    const store = await caches.open(STORE), kept = await store.match(ROOT + path);
-    if (kept) return kept;
+    let store = null;
+    try {
+      store = await caches.open(STORE);
+      const kept = await store.match(ROOT + path);
+      if (kept) return kept;
+    } catch (e) { store = null; }                                           // the device's storage is closed to us or full: the network still answers
     const res = await fresh(path);                                          // fails like a lost connection if it cannot be had: the page's loader tries again
-    event.waitUntil(store.put(ROOT + path, res.clone()));
+    if (store) event.waitUntil(store.put(ROOT + path, res.clone()).catch(() => {}));
     return res;
   })());
 });
 
 // The page asks a waiting worker to take over (a new release), or asks what this worker is.
+//   terds:update           the player tapped "switch": take over now. Other tabs load again at their next title.
+//   terds:update-if-alone  a page that is still loading offers the switch: taken only if no other tab is open, so
+//                          that a game running in another tab is never handed a different release mid-level
 self.addEventListener('message', (event) => {
   if (event.data === 'terds:update') self.skipWaiting();
+  if (event.data === 'terds:update-if-alone') {
+    event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((tabs) => { if (tabs.length <= 1) return self.skipWaiting(); }).catch(() => {}));
+  }
   if (event.data === 'terds:build' && event.source) event.source.postMessage({ terds: BUILD });
 });

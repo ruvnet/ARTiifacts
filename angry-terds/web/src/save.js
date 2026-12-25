@@ -6,6 +6,8 @@ const KEY = 'angry-terds-save-v2', KEY_V1 = 'angry-terds-save-v1';
 const V1 = ['w1-1', 'w1-2', 'w1-3', 'w1-5', 'w2-1', 'w2-2', 'w2-3', 'w2-4', 'w3-1', 'w3-2', 'w3-3', 'w3-4', 'w4-1', 'w4-2', 'w4-10'];
 
 const whole = (v, hi = 1e9) => Math.max(0, Math.min(hi, v | 0));
+// A seed is the clock's seconds when a run began: past a billion since 2001, so it is not held under `whole`'s ceiling.
+const seedOf = (v) => (Number.isFinite(+v) ? +v >>> 0 : 0);
 const zeros = (n) => new Array(n).fill(0);
 
 /** The stars and best scores of one version of the levels: 0 the originals, 1 Remix, 2 Twist. */
@@ -49,7 +51,7 @@ export function loadSave(ids, seed = null) {
   const e = data.endless, d = data.daily;
   if (e) {
     save.endless.stage = whole(e.stage); save.endless.score = whole(e.score);
-    if (e.run && e.run.hearts > 0 && e.run.n > 0) save.endless.run = { seed: whole(e.run.seed), n: whole(e.run.n), hearts: whole(e.run.hearts, 3), score: whole(e.run.score) };
+    if (e.run && e.run.hearts > 0 && e.run.n > 0) save.endless.run = { seed: seedOf(e.run.seed), n: whole(e.run.n), hearts: whole(e.run.hearts, 3), score: whole(e.run.score) };
   }
   if (d) save.daily = { last: Number.isFinite(d.last) ? d.last | 0 : -1, streak: whole(d.streak), stars: whole(d.stars, 3), best: whole(d.best) };
   save.sound = data.sound !== false;

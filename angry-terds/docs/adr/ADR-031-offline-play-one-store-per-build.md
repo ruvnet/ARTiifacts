@@ -25,8 +25,14 @@ releases, a page that never updates, a damaged file kept for ever.
   stands: "Saving for offline play: 62%", then "Saved on this device (8.4 MB). Plays with no connection."
 - **Later visits are answered from the store**, with or without a connection. The page asks for a newer release on
   every visit. A new worker stores the new start beside the old store and waits: the running game is never switched
-  under the player. If it arrives while the game is still loading it is taken at once; otherwise Settings offers it
-  ("A new version is ready. Tap to switch to it.") and the next visit takes it. Then the old store is dropped.
+  under the player. If it arrives while the game is still loading, the page asks for the switch at once and the worker
+  agrees only if no other tab is open; otherwise Settings offers it ("A new version is ready. Tap to switch to it.")
+  and the next visit takes it. A tab whose release was replaced by a tap in another tab is told, keeps its game, and
+  loads again at its next title. Then the old store is dropped.
+- **A stored page keeps the policy it was sent with**: the Content-Security-Policy and the other headers of the
+  Worker's answer are stored with the page, so a page answered from the device is held to the same rules.
+- **The network answers when the store cannot**: if the device's storage throws, a file is fetched as if there were no
+  worker, and a failed write to the store is not an error.
 - **An installed game** (Home Screen) asks the browser to keep its files when space runs short. A tab does not ask
   unprompted.
 - **Tested in a real browser** against the real Worker (`tests/visual/offline.mjs`): first visit, no connection (first

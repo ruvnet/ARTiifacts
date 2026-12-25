@@ -57,6 +57,11 @@ test('save: nonsense is clamped, unknown versions are ignored', async () => {
   assert.equal(s.stars[0], 3); assert.equal(s.best[0], 1200); assert.equal(s.more[0].stars[0], 0); assert.equal(s.more[0].best[0], 0);
   assert.equal(s.unlocked, 2, 'a beaten level opens the next'); assert.equal(s.sound, false);
   assert.equal(s.endless.stage, 0); assert.equal(s.endless.run, null, 'a run without hearts is over');
+  // a run begun today: its seed is the clock's seconds, far past a billion, and must come back as it was saved
+  const now = loadSave(IDS, { v: 2, levels: {}, endless: { stage: 3, score: 10, run: { seed: 1798156800, n: 4, hearts: 2, score: 900 } } });
+  assert.deepEqual(now.endless.run, { seed: 1798156800, n: 4, hearts: 2, score: 900 });
+  assert.equal(loadSave(IDS, { v: 2, levels: {}, endless: { run: { seed: 'x', n: 1, hearts: 1 } } }).endless.run.seed, 0, 'a seed that is no number is a seed all the same');
+  assert.equal(loadSave(IDS, { v: 2, levels: {}, endless: { run: { seed: -5, n: 1, hearts: 1 } } }).endless.run.seed, 4294967291, 'and never negative');
   assert.equal(loadSave(IDS, { v: 7, open: 'w2-1' }).unlocked, 1);
 });
 

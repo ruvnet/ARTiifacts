@@ -117,3 +117,23 @@ the loading window, and the start screen's own timer closed it again. The timer 
 
 Looking at the captures found what no check did: headwind drawn inside out, so it could not be seen; walls the colour of
 snow; two pairs of drains in the same colour; small islands drawn as plain blocks.
+
+## Passes 9 to 11: Kings, the Workshop, Ask Claude, the storm world, the site
+
+| tests | what they drove |
+|-------|-----------------|
+| `tests/kings.rs`, `session.test.mjs` (snapshots, the tape) | five moves for the King behind one ABI call; a replay is the list of throws and must end when the game does, not when the tape does |
+| `shop.test.mjs`, `solver.test.mjs` (11), `ask.test.mjs` (10) | level codes with a proof; words that are not pieces (`constructor`) refused by own-key lookups; Claude's answers only ever looked up in the game's tables |
+| `coach.test.mjs` (8), `decree.test.mjs` (7) | the Coach's think leaves no trace; a decree that cannot be won is softened by the court, and says so |
+| `levels.test.mjs` for 150 stages: long-range rules, casual win rates | a 0.3 m ledge, an island past 4.6 m on a compact stage, a level won 97% of the time and one won 10% |
+| `shell.test.mjs`: the title in small and squarish frames, `fitScale`, the cancel ring's threshold, input aborts | written after the profile card showed the bug; the rule "buttons get room first" came from the test list of frame sizes |
+| `worker.test.mjs` (12, written with the Worker) | only listed paths exist; a tampered file and a wrong list are refused; the per-isolate list cache hid two test mistakes until every test got a list of its own |
+| `offline.test.mjs` (9), `tests/visual/offline.mjs` (30, real browser, real Worker code) | the browser does not look for a new worker on every visit, so the page asks; a damaged copy in the browser's own cache was confirmed by the server for ever until the worker asked again past it; the build's name did not change when only the start script did |
+| `tests/visual/frames.mjs` (325 checks, 20 frame sizes) | small print wider than its button wherever PLAY is at its smallest: dropped there (`PLAY_ROOMY`) |
+| `sw.test.mjs` (12): the service worker in a stand-in for a worker's world, pass 12 | written after the review; four of the twelve fail on the first release, as the review said: a stored page had lost its policy headers, storage that is closed or full failed every file, and a page that was only loading could switch a release under another tab |
+| `tests/visual/offline.mjs` (39): two tabs added, pass 12 | a second tab finds a new release and must not take it while the first plays; a tap in the second switches it; the first is told, keeps its game, and follows at its next title |
+| `worker.test.mjs` (13), `shell.test.mjs` (24), pass 12 | a failed write to KV answered 502 with the checked list in hand; an Endless seed above one billion came back as one billion, so a resumed run changed its stages |
+
+Looking at the captures and the live pages found what no check did: storm water foam that looked like a net; the
+Coach's gold arc with nothing to say what it was (reported by the player as a "weird second line"); plain http not
+sent on to https on the new site.

@@ -30,6 +30,7 @@ export function storeOrder(groups, paths) {
 /** The line in Settings. state: { phase, have, total, bytes, totalBytes, update, build } */
 export function offlineWords(state) {
   if (!state) return '';
+  if (state.stale) return 'A new version has taken over. Tap to load it.';
   if (state.update) return 'A new version is ready. Tap to switch to it.';
   const size = `${mb(state.totalBytes)} MB`;
   switch (state.phase) {
@@ -53,7 +54,7 @@ export function createOffline(site, { boot = globalThis.terdBoot, onChange = () 
   if (!site || !site.build) return null;
   const sw = env.navigator && env.navigator.serviceWorker, stores = env.caches;
   const rows = Object.entries(site.sizes || {}), paths = rows.map(([path]) => path);
-  const state = { phase: sw && stores ? 'idle' : 'none', have: 0, total: paths.length, bytes: 0, totalBytes: sum(rows), update: !!site.waiting, build: site.build };
+  const state = { phase: sw && stores ? 'idle' : 'none', have: 0, total: paths.length, bytes: 0, totalBytes: sum(rows), update: !!site.waiting, stale: !!site.stale, build: site.build };
   const root = new URL('./', env.location.href).pathname, name = 'terds-' + site.build;
   const order = storeOrder((boot && boot.files) || {}, paths);
   const tell = () => { try { onChange(state); } catch (e) { /* the line in Settings is not worth a crash */ } };
@@ -72,7 +73,7 @@ export function createOffline(site, { boot = globalThis.terdBoot, onChange = () 
   }
   /** Looks at what is kept, without fetching anything. */
   async function look() {
-    if (state.phase === 'none') return state;
+    if (state.phase === 'none' || state.stale) return state;
     try { count(await kept()); if (state.have >= state.total && state.total) state.phase = 'ready'; } catch (e) { /* storage is closed to us: the line stays as it is */ }
     tell();
     return state;
@@ -82,7 +83,7 @@ export function createOffline(site, { boot = globalThis.terdBoot, onChange = () 
    * asked: the player tapped the line, so a data saver setting no longer holds it back.
    */
   async function save({ asked = false } = {}) {
-    if (state.phase === 'none' || running) return state;
+    if (state.phase === 'none' || state.stale || running) return state;   // stale: this page's build has been replaced; its store is gone and stays gone
     running = true;
     try {
       const saver = !!(env.navigator.connection && env.navigator.connection.saveData);
@@ -96,6 +97,7 @@ export function createOffline(site, { boot = globalThis.terdBoot, onChange = () 
       for (const path of order) {
         if (have.has(path)) continue;
         while ((boot && boot.busy) || env.document.hidden) await wait(400); // a stage's own pictures go first
+        if (state.stale) return state;
         try {
           const res = await env.fetch(root + path, { priority: 'low' });
           if (!res.ok) throw new Error(String(res.status));
@@ -114,11 +116,15 @@ export function createOffline(site, { boot = globalThis.terdBoot, onChange = () 
       return state;
     } finally { running = false; tell(); }
   }
-  site.onchange = () => { state.update = !!site.waiting; tell(); };
+  site.onchange = () => { state.update = !!site.waiting; state.stale = !!site.stale; tell(); };
   return {
     state, look, save,
     /** The line in Settings was tapped. */
-    tap() { if (state.update && site.update && site.update()) return 'update'; save({ asked: true }); return 'save'; },
+    tap() {
+      if (state.stale) { env.location.reload(); return 'reload'; }
+      if (state.update && site.update && site.update()) return 'update';
+      save({ asked: true }); return 'save';
+    },
     words: () => offlineWords(state),
   };
 }

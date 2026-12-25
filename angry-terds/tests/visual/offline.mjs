@@ -30,8 +30,8 @@ function next(map, name) {
   return two;
 }
 const release = (map, commit) => { map.set('files.json', Buffer.from(listOf(map))); return { map, commit, list: sha(map.get('files.json')), build: buildOf(map) }; };
-const first = release(one, '1'.repeat(40)), second = release(next(one, 'secondbuild2'), '2'.repeat(40)), third = release(next(second.map, 'thirdbuild03'), '3'.repeat(40));
-const releases = new Map([[first.commit, first], [second.commit, second], [third.commit, third]]);
+const first = release(one, '1'.repeat(40)), second = release(next(one, 'secondbuild2'), '2'.repeat(40)), third = release(next(second.map, 'thirdbuild03'), '3'.repeat(40)), fourth = release(next(third.map, 'fourthbuild4'), '4'.repeat(40));
+const releases = new Map([[first.commit, first], [second.commit, second], [third.commit, third], [fourth.commit, fourth]]);
 
 // ---------------------------------------------------------------- the Worker, behind a local address
 const kv = new Map(), hits = [], origin = [];
@@ -69,7 +69,7 @@ const browser = await launch('webgl'), ctx = await browser.newContext({ viewport
 const page = await ctx.newPage(), errors = [];
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); page.on('pageerror', (e) => errors.push(String(e)));
 await page.addInitScript(() => { window.__TERD_BACKEND__ = 'webgl'; });
-const report = { tag: 'v12-offline', steps: [], builds: [first.build, second.build, third.build], consoleErrors: errors };
+const report = { tag: 'v12-offline', steps: [], builds: [first.build, second.build, third.build, fourth.build], consoleErrors: errors };
 const check = (name, ok, info = '') => { report.steps.push({ name, ok: !!ok, info }); if (!ok) console.log('  FAIL', name, String(info).slice(0, 300)); };
 let n = 0; const shot = (name) => page.screenshot({ path: path.join(outDir, `${String(++n).padStart(2, '0')}-${name}.png`) });
 const T = (fn, arg) => page.evaluate(fn, arg);
@@ -96,6 +96,9 @@ const kept = await T(async (name) => {
 }, 'terds-' + first.build);
 check('every stored file is byte for byte the release\'s', kept.bad.length === 0 && kept.missing.length === 0, JSON.stringify(kept).slice(0, 300));
 check('and the release\'s list is there to check against, the one the Worker is pinned to', kept.list === first.list, kept.list);
+// a page answered from the device is held to the same policy as one answered by the Worker
+const policy = await T(async (name) => { const page = await (await caches.open(name)).match('/index.html'); return { csp: page.headers.get('content-security-policy'), sniff: page.headers.get('x-content-type-options'), type: page.headers.get('content-type') }; }, 'terds-' + first.build);
+check('the stored page keeps the policy it was sent with', /default-src 'self'/.test(policy.csp || '') && policy.sniff === 'nosniff' && /^text\/html/.test(policy.type), JSON.stringify(policy).slice(0, 160));
 await page.click('#btn-settings'); await page.waitForTimeout(400);
 check('Settings says so', /^Saved on this device \(\d+(\.\d)? MB\)\. Plays with no connection\.$/.test(await page.textContent('#btn-offline')), await page.textContent('#btn-offline'));
 await shot('settings-saved'); await page.click('#btn-settings-close');
@@ -156,7 +159,36 @@ on = await until(async (b) => { if (!window.__terd || window.terdSite.build !== 
 check('without a tap, the next start of the game runs the newest release', on === third.build, await T(() => window.terdSite && window.terdSite.build));
 state = await until(() => { const s = window.__terd.offline(); return s && s.phase === 'ready' ? s : null; }, 120000);
 check('and stores it whole again', !!state && Object.keys(await stored()).join() === 'terds-' + third.build, JSON.stringify(await stored()));
-const latest = third;
+
+// ---- 3c. two tabs: a tab that opens later never switches the release under a game that is running in the first
+await T(() => { window.__terd.goto(0); window.__terd.skipIntro(); });
+await until(() => window.__terd.state().mode !== 'menu' && !window.terdBoot.busy, 30000);
+live = fourth;
+const other = await ctx.newPage(), otherErrors = [];
+other.on('pageerror', (e) => otherErrors.push(String(e)));
+await other.addInitScript(() => { window.__TERD_BACKEND__ = 'webgl'; });
+await other.goto(base + '/');
+const O = (fn, arg) => other.evaluate(fn, arg);
+const untilO = async (fn, ms, arg) => { const t0 = Date.now(); for (;;) { try { const v = await O(fn, arg); if (v) return v; } catch (e) { /* loading again */ } if (Date.now() - t0 > ms) return null; await other.waitForTimeout(250); } };
+const seen = await untilO(async () => { if (!window.__terd) return null; await window.__terd.ready; return window.terdSite.waiting === true ? window.terdSite.build : null; }, 60000);
+check('a second tab finds the new release but does not take it while the first tab is open', seen === third.build && (await T(() => window.terdSite.build)) === third.build && (await T(() => window.terdSite.stale)) === false, JSON.stringify([seen, await stored()]));
+check('the game in the first tab goes on untouched', (await T(() => window.__terd.state().mode)) === 'level' && !(await T(() => window.terdSite.stale)));
+// the player asks for it in the second tab: that tab loads again as the new release
+await other.click('#btn-settings'); await other.waitForTimeout(400); await other.click('#btn-offline');
+const switched = await untilO(async (b) => { if (!window.__terd || window.terdSite.build !== b) return null; await window.__terd.ready; return true; }, 60000, fourth.build);
+check('a tap in the second tab switches that tab', !!switched, await O(() => window.terdSite && window.terdSite.build));
+// the first tab is told, keeps its game, and follows at its next title
+const told = await until(() => window.terdSite.stale === true, 20000);
+check('the first tab is told and keeps its game for now', !!told && (await T(() => window.terdSite.build)) === third.build && (await T(() => window.__terd.state().mode)) === 'level');
+check('its line in Settings says so, and it stores nothing more for the build that is gone', (await T(() => window.__terd.offline().words)) === 'A new version has taken over. Tap to load it.' && !(Object.keys(await stored()).includes('terds-' + third.build)), JSON.stringify([await T(() => window.__terd.offline().words), await stored()]));
+await T(() => window.__terd.menu());                                        // back to the title: the moment to follow
+const followed = await until(async (b) => { if (!window.__terd || window.terdSite.build !== b) return null; await window.__terd.ready; return true; }, 60000, fourth.build);
+check('at its next title the first tab loads the new release too', !!followed, await T(() => window.terdSite && window.terdSite.build));
+check('the second tab ran without errors', otherErrors.length === 0, otherErrors.slice(0, 2).join(' | '));
+await other.close();
+state = await until(() => { const s = window.__terd.offline(); return s && s.phase === 'ready' ? s : null; }, 120000);
+check('and one store is left, the new build\'s, whole', !!state && Object.keys(await stored()).join() === 'terds-' + fourth.build, JSON.stringify(await stored()));
+const latest = fourth;
 
 // ---- 4. a file damaged on the way is refused by the worker's own check and never stored
 const gone = await T(async (name) => { const store = await caches.open(name); return store.delete('/art/poop.webp'); }, 'terds-' + latest.build);

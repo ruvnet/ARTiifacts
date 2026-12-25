@@ -9429,6 +9429,7 @@ var KEY = "angry-terds-save-v2";
 var KEY_V1 = "angry-terds-save-v1";
 var V1 = ["w1-1", "w1-2", "w1-3", "w1-5", "w2-1", "w2-2", "w2-3", "w2-4", "w3-1", "w3-2", "w3-3", "w3-4", "w4-1", "w4-2", "w4-10"];
 var whole2 = (v, hi = 1e9) => Math.max(0, Math.min(hi, v | 0));
+var seedOf2 = (v) => Number.isFinite(+v) ? +v >>> 0 : 0;
 var zeros = (n) => new Array(n).fill(0);
 var recordOf = (save2, mode) => mode ? save2.more[mode - 1] : save2;
 function packSave(save2, ids2) {
@@ -9494,7 +9495,7 @@ function loadSave(ids2, seed = null) {
   if (e) {
     save2.endless.stage = whole2(e.stage);
     save2.endless.score = whole2(e.score);
-    if (e.run && e.run.hearts > 0 && e.run.n > 0) save2.endless.run = { seed: whole2(e.run.seed), n: whole2(e.run.n), hearts: whole2(e.run.hearts, 3), score: whole2(e.run.score) };
+    if (e.run && e.run.hearts > 0 && e.run.n > 0) save2.endless.run = { seed: seedOf2(e.run.seed), n: whole2(e.run.n), hearts: whole2(e.run.hearts, 3), score: whole2(e.run.score) };
   }
   if (d) save2.daily = { last: Number.isFinite(d.last) ? d.last | 0 : -1, streak: whole2(d.streak), stars: whole2(d.stars, 3), best: whole2(d.best) };
   save2.sound = data.sound !== false;
@@ -10830,6 +10831,7 @@ function storeOrder(groups2, paths) {
 }
 function offlineWords(state) {
   if (!state) return "";
+  if (state.stale) return "A new version has taken over. Tap to load it.";
   if (state.update) return "A new version is ready. Tap to switch to it.";
   const size = `${mb(state.totalBytes)} MB`;
   switch (state.phase) {
@@ -10856,7 +10858,7 @@ function createOffline(site, { boot: boot2 = globalThis.terdBoot, onChange = () 
   if (!site || !site.build) return null;
   const sw = env.navigator && env.navigator.serviceWorker, stores = env.caches;
   const rows = Object.entries(site.sizes || {}), paths = rows.map(([path]) => path);
-  const state = { phase: sw && stores ? "idle" : "none", have: 0, total: paths.length, bytes: 0, totalBytes: sum(rows), update: !!site.waiting, build: site.build };
+  const state = { phase: sw && stores ? "idle" : "none", have: 0, total: paths.length, bytes: 0, totalBytes: sum(rows), update: !!site.waiting, stale: !!site.stale, build: site.build };
   const root = new URL("./", env.location.href).pathname, name = "terds-" + site.build;
   const order = storeOrder(boot2 && boot2.files || {}, paths);
   const tell = () => {
@@ -10880,7 +10882,7 @@ function createOffline(site, { boot: boot2 = globalThis.terdBoot, onChange = () 
     state.bytes = sum(rows.filter(([path]) => have.has(path)));
   }
   async function look() {
-    if (state.phase === "none") return state;
+    if (state.phase === "none" || state.stale) return state;
     try {
       count(await kept2());
       if (state.have >= state.total && state.total) state.phase = "ready";
@@ -10890,7 +10892,7 @@ function createOffline(site, { boot: boot2 = globalThis.terdBoot, onChange = () 
     return state;
   }
   async function save2({ asked = false } = {}) {
-    if (state.phase === "none" || running) return state;
+    if (state.phase === "none" || state.stale || running) return state;
     running = true;
     try {
       const saver = !!(env.navigator.connection && env.navigator.connection.saveData);
@@ -10915,6 +10917,7 @@ function createOffline(site, { boot: boot2 = globalThis.terdBoot, onChange = () 
       for (const path of order) {
         if (have.has(path)) continue;
         while (boot2 && boot2.busy || env.document.hidden) await wait(400);
+        if (state.stale) return state;
         try {
           const res = await env.fetch(root + path, { priority: "low" });
           if (!res.ok) throw new Error(String(res.status));
@@ -10942,6 +10945,7 @@ function createOffline(site, { boot: boot2 = globalThis.terdBoot, onChange = () 
   }
   site.onchange = () => {
     state.update = !!site.waiting;
+    state.stale = !!site.stale;
     tell();
   };
   return {
@@ -10950,6 +10954,10 @@ function createOffline(site, { boot: boot2 = globalThis.terdBoot, onChange = () 
     save: save2,
     /** The line in Settings was tapped. */
     tap() {
+      if (state.stale) {
+        env.location.reload();
+        return "reload";
+      }
       if (state.update && site.update && site.update()) return "update";
       save2({ asked: true });
       return "save";
@@ -11091,7 +11099,7 @@ function stageOf(ref) {
   if (ref.daily != null) return dailyStage(ref.daily);
   if (ref.endless) return endlessStage(ref.endless.seed, Math.max(1, ref.endless.n));
   const level2 = unpackLevel(ref.custom);
-  return level2 ? toLevel(level2.build) : null;
+  return level2 ? { ...toLevel(level2.build), stars: level2.proof ? starsFor(level2.proof.score) : [0, 0] } : null;
 }
 function watchGame(show) {
   startStage(show.stage, { kind: "watch", show });
@@ -11241,12 +11249,15 @@ async function askGo(wish) {
   ui.askStatus("Claude is building. This can take a minute.", false, true);
   try {
     const made = await askForLevel(sample, wish, WORLD_NAMES, { signal: call.signal });
+    if (asking !== call) return;
     ui.askStatus("Checking that it stands.", false, true);
     bench2 ??= await core.twin();
+    if (asking !== call) return;
     const stood = standing(bench2, made.build, stability);
     if (!stood) throw { code: "no_level" };
     ui.askStatus("Checking that it can be beaten.", false, true);
     const line = await solveInSlices(bench2, toLevel(stood), { signal: call.signal, budget: SOLVE_MS });
+    if (asking !== call) return;
     if (call.signal.aborted) throw { code: "cancelled" };
     const proof = line ? proofFrom(bench2, stood, line.shots, replay, runTape) : null;
     asking = null;
@@ -11259,6 +11270,7 @@ async function askGo(wish) {
     showBench();
     editor.setNote(proof ? made.hint || "It can be beaten. Tap PLAY." : "The game could not beat this one itself. Try it, or ask again.", !proof);
   } catch (e) {
+    if (asking !== call) return;
     asking = null;
     const code = e && e.code, say = code === "no_level" ? "That one would not stand up. Ask again, or change the wish." : sorry(code);
     if (!code) console.warn("Ask Claude: " + (e && e.message || e));
@@ -11447,6 +11459,10 @@ function hotScreen() {
   return app.screen === "play" && ["level", "endless", "daily"].includes(app.kind) ? "play" : "title";
 }
 function showTitle() {
+  if (globalThis.terdSite && globalThis.terdSite.stale) {
+    location.reload();
+    return;
+  }
   coachStop();
   app.screen = "title";
   app.level = -1;
@@ -11560,7 +11576,13 @@ var handlers = {
   },
   share: () => {
     app.sheetBack = "result";
-    if (lastGame) ui.showCodes({ mine: packReplay(lastGame), what: lastGame.won ? "A replay of that game. Whoever pastes it sees every throw." : "A replay of that game, misses and all." });
+    if (!lastGame) return;
+    if (!validTape(lastGame.tape)) {
+      ui.showCodes();
+      ui.codeStatus("That game ran too long to fit in a code. A game of under 15 minutes will.", true);
+      return;
+    }
+    ui.showCodes({ mine: packReplay(lastGame), what: lastGame.won ? "A replay of that game. Whoever pastes it sees every throw." : "A replay of that game, misses and all." });
   },
   stopWatch: () => endWatch(),
   decree: openDecree,
@@ -11689,7 +11711,7 @@ function endOfDaily(r, left) {
   };
 }
 function endOfCustom(r, left) {
-  if (app.mine && r.won && (!shop.proof || r.score > shop.proof.score)) {
+  if (app.mine && r.won && (!shop.proof || r.score > shop.proof.score) && validTape(game.session.tape)) {
     shop.proof = { score: r.score, tape: game.session.tape.map((t) => ({ ...t })) };
     storeShop(shop);
   }

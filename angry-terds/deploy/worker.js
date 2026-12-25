@@ -46,7 +46,7 @@ async function listOf(env) {
     const buf = await fromGitHub(env, 'files.json');
     if (await sha256(buf) !== env.MANIFEST_SHA256) throw new Error('files.json is not the one this release names');
     text = new TextDecoder().decode(buf);
-    await env.FILES.put(key, text);
+    await env.FILES.put(key, text).catch(() => {});                       // a write that fails (a limit, a race between isolates) must not stop a list that is checked and in hand
   }
   list = { files: JSON.parse(text).files, text };
   lists.set(env.MANIFEST_SHA256, list);
@@ -90,7 +90,7 @@ async function serve(request, env, ctx) {
   if (!body) {
     body = await fromGitHub(env, path);
     if (body.byteLength !== bytes || await sha256(body) !== want) throw new Error(`the origin's ${path} is not the file this release lists`);
-    ctx.waitUntil(env.FILES.put(key, body));
+    ctx.waitUntil(env.FILES.put(key, body).catch(() => {}));              // not kept this time: asked for again from the origin next time
   }
   return new Response(body, { headers });
 }
