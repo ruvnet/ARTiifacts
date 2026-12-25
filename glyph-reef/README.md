@@ -54,7 +54,7 @@ The reason WebAssembly failed is kept and shown under Options, System.
 python3 tests/e2e.py   # needs: pip install playwright, and a Chromium build (path at the top of the file)
 ```
 
-`tests/e2e.py` runs 228 checks against `dist/index.html`: all 27 renderer and scene pairs with the full
+`tests/e2e.py` runs 233 checks against `dist/index.html`: all 27 renderer and scene pairs with the full
 effect chain on, the real controls on a 390 by 844 touch viewport, option storage (including options
 saved by older versions and garbage), the no-GPU and reduced-motion fallbacks, both engines (every
 scene's JavaScript frame equal to its WebAssembly frame, a run with WebAssembly blocked where each
@@ -72,6 +72,22 @@ Six Rust tests:
 - the random generator and cell hash still produce their original values, which saved seeds depend on
 
 Every soak asserts that state stays finite, glyphs stay printable ASCII and the frame never goes empty.
+
+## First screen
+
+The page opens on the Tree scene, its needles spelling `rUv` (`Needles: Classic` in the Scene tab brings the plain
+glyphs back; in the core it is `reef_set(2, 1)`). The letter depends on the cell, not the needle, so rows stay
+readable while the tree turns. three.js is fetched the first time the Studio opens, not on load.
+
+## Deploying to xmas.ruv.io
+
+`wrangler.jsonc` serves `dist/` as static assets on a Cloudflare Worker, with no server code, and claims
+`xmas.ruv.io` as a custom domain. The `ruv.io` zone has to be in the account you deploy from.
+
+```
+npm install && node build.js
+npx wrangler deploy
+```
 
 ## Moving pictures (three.js)
 

@@ -1737,6 +1737,24 @@ mod tests {
     }
 
     #[test]
+    fn tree_needles_spell_the_name_when_asked() {
+        let (c, r) = (100usize, 110usize);
+        let mut st = make(2, c, r, 0.5, 7, 2.0, 1.0);
+        let spelled = |st: &dyn Stage| {
+            let cells = st.cells();
+            (0..c * r).filter(|i| cells[i * 4 + 3] + 32 == b"rUv"[(i % c + 2 * (i / c)) % 3]).count()
+        };
+        st.render();
+        assert!(spelled(&*st) < 200, "{}", spelled(&*st));
+        st.set(2, 1.0);
+        st.render();
+        assert!(spelled(&*st) > 800, "{}", spelled(&*st));
+        st.set(2, 0.0);
+        st.render();
+        assert!(spelled(&*st) < 200);
+    }
+
+    #[test]
     fn rng_and_hash_are_stable() {
         // Reference values fixed when the generator was first written, scaled by 1e6 and floored.
         // Saved seeds and layouts depend on these never changing.
