@@ -1,0 +1,8 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "xmas-ruv-io",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" },
+  // Creates the DNS record and certificate on the first deploy; needs the ruv.io zone in this account.
+  "routes": [{ "pattern": "xmas.ruv.io", "custom_domain": true }]
+}

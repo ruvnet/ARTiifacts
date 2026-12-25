@@ -24,8 +24,9 @@ def check(name, cond, extra=''):
     ok = ok and bool(cond)
     print(('PASS ' if cond else 'FAIL ') + name + (' ' + str(extra) if extra else ''))
 async def boot(pg, keep=False):
-    # the page opens on the Studio demo; most checks want a still reef, so settle there unless told to keep what loaded
+    # the page opens on the Christmas tree; most checks want a still reef, so settle there unless told to keep what loaded
     await pg.evaluate("__reef.boot")
+    if keep == 'studio': await pg.evaluate("__reef.set('scene','studio')")
     if not keep:
         await pg.evaluate("__reef.set('demo','off')"); await pg.evaluate("__reef.set('scene','reef')")
 async def main():
@@ -130,7 +131,7 @@ async def main():
         await pg.tap('#resets button[data-act="resetscene"]'); await pg.wait_for_timeout(300); o = await st()
         check('Reset Scene clears this scene only', o['sa']['jelly'] == '3' and o['speed'] == 100 and o['seed'] == 7 and o['look'] == 'vapor' and o['sa']['rain'] == '2.4', [o['sa'], o['look']])
         await pg.tap('#resets button[data-act="reset"]'); await pg.wait_for_timeout(400); o = await st()
-        check('Reset All returns to the default Studio', o['scene'] == 'studio' and o['demo'] == 'on' and o['sa']['rain'] == '1' and o['density'] == '1' and (await pg.evaluate("__reef.active"))['scene'] == 'studio')
+        check('Reset All returns to the Christmas tree', o['scene'] == 'tree' and o['demo'] == 'on' and o['sa']['rain'] == '1' and o['density'] == '1' and (await pg.evaluate("__reef.active"))['scene'] == 'tree')
         await pg.tap('#b-undo'); await pg.wait_for_timeout(400); o = await st()
         check('Undo after Reset All restores everything', o['scene'] == 'jelly' and o['look'] == 'vapor' and o['sa']['rain'] == '2.4' and (await pg.evaluate("__reef.active"))['scene'] == 'jelly')
         radius = await pg.evaluate("[...document.querySelectorAll('#dock button, #b-stats, #hint')].map(e => getComputedStyle(e).borderTopLeftRadius).filter(r => r !== '0px').length")
@@ -160,10 +161,10 @@ async def main():
         # options saved by the previous version of the page still load
         await pg.evaluate("localStorage.setItem('glyph-reef-options', JSON.stringify({scene:'tree', renderer:'auto', engine:'wasm', density:'1', look:'phosphor', crt:'on', bloom:80, current:120, speed:150, sa:{reef:'3',jelly:'5',tree:'1',rain:'1'}, sb:{reef:'1',jelly:'1',tree:'2.4',rain:'1'}}))")
         await pg.reload(); await boot(pg, True); o = await st(); a = await pg.evaluate("__reef.active")
-        check('older saved options still load, and open on the Studio once', a['scene'] == 'studio' and o['demo'] == 'on' and o['bloom'] == 80 and o['sa']['tree'] == '1' and o['glyphs'] == 'classic' and o['seed'] == 7)
+        check('older saved options still load, and open on the tree once', a['scene'] == 'tree' and o['demo'] == 'on' and o['bloom'] == 80 and o['sa']['tree'] == '1' and o['glyphs'] == 'classic' and o['seed'] == 7)
         await pg.evaluate("localStorage.setItem('glyph-reef-options', '{\"scene\":\"nope\",\"hue\":\"x\",\"trails\":900,\"words\":17,\"seed\":-4,\"sc\":{\"reef\":\"99\"}}')")
         await pg.reload(); await boot(pg, True); o = await st()
-        check('garbage in storage is ignored', o['scene'] == 'studio' and o['hue'] == 0 and o['trails'] == 0 and o['words'] == 'GLYPH REEF' and o['seed'] == 7 and o['sc']['reef'] == '0')
+        check('garbage in storage is ignored', o['scene'] == 'tree' and o['hue'] == 0 and o['trails'] == 0 and o['words'] == 'GLYPH REEF' and o['seed'] == 7 and o['sc']['reef'] == '0')
         check('no console errors or warnings (phone run)', not logs, logs[:5])
         await b.close()
 
@@ -225,7 +226,7 @@ async def main():
         # a visit that saved Sim as JavaScript must come back with its scene, not a locked reef
         b = await p.chromium.launch(executable_path=CHROME, args=GPU[3:])
         pg = await b.new_page(viewport={'width': 390, 'height': 844}, device_scale_factor=2)
-        await pg.add_init_script("try { if (!localStorage.getItem('glyph-reef-options')) localStorage.setItem('glyph-reef-options', JSON.stringify({ v: 2, engine: 'js', scene: 'galaxy', sa: { galaxy: '5' } })); } catch (e) {}")
+        await pg.add_init_script("try { if (!localStorage.getItem('glyph-reef-options')) localStorage.setItem('glyph-reef-options', JSON.stringify({ v:3, engine: 'js', scene: 'galaxy', sa: { galaxy: '5' } })); } catch (e) {}")
         await pg.goto(URL); await boot(pg, True); a = await pg.evaluate("__reef.active")
         check('saved Sim = JavaScript: the saved scene opens', a['engine'] == 'js' and a['scene'] == 'galaxy' and a['glyphs'] > 900, a)
         await pg.click('#scenes button[data-scene="sculpt"]'); await pg.wait_for_timeout(500)
@@ -351,7 +352,7 @@ async def main():
         await pg.evaluate("__reef.act('stylematch')"); await pg.wait_for_timeout(300); h2 = await pg.evaluate("document.getElementById('hint').textContent")
         check('a second tap moves to the next closest style', h2.startswith('Match 2/3') and h2 != m1['hint'], h2)
         await pg.evaluate("__reef.set('look','ice')"); await pg.evaluate("__reef.set('trails',30)"); await pg.evaluate("__reef.act('stylesave')"); await pg.wait_for_timeout(200)
-        await pg.evaluate("__reef.act('reset')"); await pg.wait_for_timeout(300); await pg.evaluate("__reef.set('demo','off')"); await pg.evaluate("__reef.opts.sample = 2; __reef.set('pa','0')")
+        await pg.evaluate("__reef.act('reset')"); await pg.wait_for_timeout(300); await pg.evaluate("__reef.set('scene','studio')"); await pg.evaluate("__reef.set('demo','off')"); await pg.evaluate("__reef.opts.sample = 2; __reef.set('pa','0')")
         await pg.evaluate("__reef.act('stylematch')"); await pg.wait_for_timeout(300); o = await pg.evaluate("__reef.opts"); h3 = await pg.evaluate("document.getElementById('hint').textContent")
         check('a saved style is the first match for the picture it was saved on', 'My style 1' in h3 and o['look'] == 'ice' and o['trails'] == 30, h3)
         await pg.reload(); await boot(pg, True)
@@ -375,9 +376,20 @@ async def main():
         ctx = await b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, has_touch=True, is_mobile=True)
         pg = await ctx.new_page(); logs = []
         pg.on('pageerror', lambda e: logs.append('pageerror: ' + str(e)))
-        await pg.goto(URL); await boot(pg, True)
+        asked = []; pg.on('request', lambda r: asked.append(r.url))
+        await pg.goto(URL); await boot(pg, True); await pg.wait_for_timeout(600)
+        RUV = "(() => { const c = __reef.eng.cells, C = __reef.active.cols; let n = 0; for (let i = 0; i < c.length / 4; i++) if (c[i * 4 + 3] + 32 === 'rUv'.charCodeAt((i % C + 2 * Math.floor(i / C)) % 3)) n++; return n; })()"
+        f0 = await pg.evaluate("({ scene: __reef.active.scene, hint: document.getElementById('hint').textContent, first: document.querySelector('#scenes button').id, look: __reef.opts.look, studio: document.getElementById('studio').hidden })"); f0['ruv'] = await pg.evaluate(RUV)
+        check('a first visit opens on the Christmas tree, its needles spelling rUv', f0['scene'] == 'tree' and f0['hint'].startswith('Merry Christmas') and f0['first'] == 'c-tree' and f0['studio'] and f0['ruv'] > 500, f0)
+        check('three.js is not fetched until the Studio opens', not any('/three/' in u for u in asked), [u for u in asked if '/three/' in u])
+        await pg.evaluate("__reef.set('letters','off')"); n0 = await pg.evaluate(RUV); await pg.evaluate("__reef.set('letters','ruv')"); n1 = await pg.evaluate(RUV)
+        check('Needles: Classic brings the plain tree back', n0 < 150 < n1, [n0, n1])
+        await pg.evaluate("__reef.set('scene','studio')"); await pg.evaluate("__reef.demo.next()"); d1 = await pg.evaluate("__reef.opts.look"); await pg.evaluate("__reef.set('scene','tree')")
+        check('leaving the Studio takes the demo look off the tree', d1 != 'natural' and await pg.evaluate("__reef.opts.look") == 'natural', d1)
+        await pg.evaluate("localStorage.clear()"); await pg.reload(); await boot(pg, True); await pg.tap('#c-studio'); await pg.wait_for_function("__reef.active.scene === 'studio'")
+        check('opening the Studio fetches three.js', any('/three/three.webgpu.js' in u for u in asked) or await pg.evaluate("!!__reef.live.asked"))
         s0 = await pg.evaluate("({ scene: __reef.active.scene, on: __reef.demo.on, hint: document.getElementById('hint').textContent, pressed: document.getElementById('b-demo').getAttribute('aria-pressed'), glyphs: __reef.active.glyphs })")
-        check('a first visit opens on the Studio with the demo running', s0['scene'] == 'studio' and s0['on'] and s0['hint'].startswith('Demo 1/8') and s0['pressed'] == 'true' and s0['glyphs'] > 1500, s0)
+        check('the Studio opens with the demo running', s0['scene'] == 'studio' and s0['on'] and s0['hint'].startswith('Demo 1/8') and s0['pressed'] == 'true' and s0['glyphs'] > 1500, s0)
         await pg.wait_for_function("__reef.demo.at === 1", timeout=12000); o = await pg.evaluate("__reef.opts")
         check('the demo moves to the next style by itself', o['look'] == 'vapor' and o['sa']['studio'] == '2' and o['sample'] == 1, [o['look'], o['sample']])
         seen = set()
@@ -409,7 +421,7 @@ async def main():
             pg = await ctx.new_page(); logs = []
             pg.on('console', lambda m: logs.append(m.type + ': ' + m.text[:200]) if m.type == 'error' else None)
             pg.on('pageerror', lambda e: logs.append('pageerror: ' + str(e)))
-            await pg.goto(URL); await boot(pg, True); await pg.evaluate("__reef.three()"); await pg.wait_for_timeout(500)
+            await pg.goto(URL); await boot(pg, 'studio'); await pg.evaluate("__reef.three()"); await pg.wait_for_timeout(500)
             await pg.evaluate("__reef.set('demo','off')"); await pg.evaluate("document.getElementById('b-pause').click()")
             lv = await pg.evaluate("({ on: !!__reef.live.ren, backend: __reef.live.backend, why: __reef.live.why })")
             check(f'three.js loads and draws on {want}', lv['on'] and lv['backend'] == want, lv)
@@ -448,7 +460,7 @@ async def main():
         pg = await ctx.new_page(); logs = []
         pg.on('pageerror', lambda e: logs.append('pageerror: ' + str(e)))
         await pg.route('**/three/**', lambda r: r.abort())
-        await pg.goto(URL); await boot(pg, True); await pg.evaluate("__reef.three().catch(() => 0)"); await pg.wait_for_timeout(400); await pg.evaluate("__reef.set('demo','off')")
+        await pg.goto(URL); await boot(pg, 'studio'); await pg.evaluate("__reef.three().catch(() => 0)"); await pg.wait_for_timeout(400); await pg.evaluate("__reef.set('demo','off')")
         lv = await pg.evaluate("({ on: !!__reef.live.ren, why: __reef.live.why, glyphs: __reef.active.glyphs })")
         check('with three.js blocked the Studio shows its drawings', not lv['on'] and lv['why'] and lv['glyphs'] > 1500, lv)
         seq = []
@@ -461,7 +473,7 @@ async def main():
         pg = await ctx.new_page(); logs = []
         pg.on('pageerror', lambda e: logs.append('pageerror: ' + str(e)))
         await pg.route('**/three/bloom.js', lambda r: r.abort())
-        await pg.goto(URL); await boot(pg, True); await pg.evaluate("__reef.three()"); await pg.wait_for_timeout(400); await pg.evaluate("__reef.set('demo','off')"); await pg.evaluate("document.getElementById('b-pause').click()")
+        await pg.goto(URL); await boot(pg, 'studio'); await pg.evaluate("__reef.three()"); await pg.wait_for_timeout(400); await pg.evaluate("__reef.set('demo','off')"); await pg.evaluate("document.getElementById('b-pause').click()")
         await pg.evaluate("__reef.opts.sample = 5; __reef.set('pa','0')"); m = await pg.evaluate(MOVE)
         check('with only the bloom file blocked the 3D pictures still move, without glow', m[0] and m[1] > 1200 and await pg.evaluate("!!__reef.live.ren && !__reef.live.bloom"), m)
         check('no page errors (bloom blocked)', not logs, logs[:5]); await b.close()
@@ -488,7 +500,7 @@ async def main():
             pg = await ctx.new_page(); logs = []
             pg.on('console', lambda m: logs.append(m.type + ': ' + m.text[:200]) if m.type == 'error' else None)
             pg.on('pageerror', lambda e: logs.append('pageerror: ' + str(e)))
-            await pg.goto(URL); await boot(pg, True); await pg.evaluate("__reef.three()"); await pg.evaluate("__reef.stores()"); await pg.wait_for_timeout(500)
+            await pg.goto(URL); await boot(pg, 'studio'); await pg.evaluate("__reef.three()"); await pg.evaluate("__reef.stores()"); await pg.wait_for_timeout(500)
             await pg.evaluate("__reef.set('demo','off')"); await pg.evaluate("document.getElementById('b-pause').click()")
             await pg.evaluate("__reef.live.slow = -1e9; __reef.opts.sample = 0; __reef.set('pa','0'); __reef.set('pb','0')"); await pg.evaluate("__reef.gpu.probe()"); await pg.evaluate("__reef.liveNow()")
             want = 'direct' if mode == 'WebGPU' else 'cells'
@@ -546,7 +558,7 @@ async def main():
         b = await p.chromium.launch(executable_path=CHROME, args=GPU[3:])
         pg = await b.new_page(viewport={'width': 390, 'height': 844}, device_scale_factor=2); logs = []
         pg.on('pageerror', lambda e: logs.append('pageerror: ' + str(e)))
-        await pg.goto(URL); await pg.evaluate("__reef.boot"); await pg.evaluate("__reef.set('demo','off')"); await pg.evaluate("__reef.set('renderer','webgl')"); await pg.wait_for_timeout(300)
+        await pg.goto(URL); await boot(pg, 'studio'); await pg.evaluate("__reef.set('demo','off')"); await pg.evaluate("__reef.set('renderer','webgl')"); await pg.wait_for_timeout(300)
         await pg.evaluate("__reef.three()"); await pg.wait_for_timeout(1200); await pg.evaluate("document.getElementById('b-pause').click()"); await pg.evaluate("__reef.gpu.probe()")
         await pg.evaluate("__reef.opts.sample = 3; __reef.set('pa','0')")
         r = [await pg.evaluate("Promise.race([(async () => { __reef.advance(0.7); await __reef.liveNow(); return 'ok'; })(), new Promise(r => setTimeout(() => r('stalled'), 9000))])") for _ in range(3)]

@@ -244,7 +244,7 @@ const SCENES = {
     motion: 'Current', stat: ['pulse', ' Hz', 2], hint: 'Tap to call the big jellyfish over.', alt: 'jellyfish pulsing upward through dark water, trailing tentacles' },
   tree: { id: 2, label: 'Tree', a: ['Lights', [['0', 'Off'], ['1', 'Warm'], ['2', 'Colour']], '2'], b: ['Snow', [['0.4', 'Light'], ['1', 'Steady'], ['2.4', 'Heavy']], '1'],
     c: ['Foliage', [['0', 'Green'], ['1', 'Frost'], ['2', 'Gold'], ['3', 'Blossom']], '0'],
-    motion: 'Wind', stat: ['spin', '°/s', 0], hint: 'Tap either side to spin the tree.', alt: 'a decorated conifer turning slowly in falling snow' },
+    motion: 'Wind', stat: ['spin', '°/s', 0], hint: 'Tap a side to spin it.', alt: 'a decorated conifer turning slowly in falling snow' },
   rain: { id: 3, label: 'Rain', a: ['Rain', [['0.4', 'Drizzle'], ['1', 'Steady'], ['2.4', 'Storm']], '1'], b: ['Wind', [['0', 'Calm'], ['1', 'Breeze'], ['2', 'Gale']], '1'],
     c: ['Umbrella', [['0', 'Red'], ['1', 'Yellow'], ['2', 'Teal'], ['3', 'Violet']], '0'],
     motion: 'Pace', stat: ['pace', ' /s', 1], hint: 'Tap the sky for lightning.', alt: 'a figure with an umbrella walking past street lamps in the rain' },
@@ -264,7 +264,7 @@ const SCENES = {
     c: ['Colour', [['0', 'Photo'], ['1', 'Vivid'], ['2', 'Mono'], ['3', 'Poster'], ['4', 'Invert']], '0'],
     motion: 'Motion', stat: ['ink', '%', 0], hint: 'Upload a picture, or tap to ripple.', alt: 'your picture redrawn in text characters' },
 };
-const SCENE_KEYS = ['studio', 'reef', 'jelly', 'tree', 'rain', 'fire', 'galaxy', 'synth', 'sculpt'];   // the order of the chips
+const SCENE_KEYS = ['tree', 'studio', 'reef', 'jelly', 'rain', 'fire', 'galaxy', 'synth', 'sculpt'];   // the order of the chips
 const TABS = [['scene', 'Scene'], ['motion', 'Motion'], ['glyph', 'Glyphs'], ['colour', 'Colour'], ['system', 'System']];
 function spec(all) {                                  // all: include the rows only the studio shows
   const sc = SCENES[eff('scene')], st = all || eff('scene') === 'studio';
@@ -276,6 +276,7 @@ function spec(all) {                                  // all: include the rows o
     { tab: 'scene', key: 'pa', label: sc.a[0], opts: sc.a[1] },
     { tab: 'scene', key: 'pb', label: sc.b[0], opts: sc.b[1] },
     { tab: 'scene', key: 'pc', label: sc.c[0], opts: sc.c[1] },
+    (all || eff('scene') === 'tree') && { tab: 'scene', key: 'letters', label: 'Needles', opts: [['ruv', 'rUv'], ['off', 'Classic']] },
     st && { tab: 'scene', key: 'live', label: '3D pictures', opts: [['on', 'Moving'], ['off', 'Still']] },
     st && { tab: 'scene', key: 'glow3d', label: '3D glow', opts: [['on', 'Bloom'], ['off', 'Sharp']] },
     st && { tab: 'scene', key: 'gpu3d', label: '3D glyphs', opts: [['on', 'GPU'], ['off', 'Core']] },
@@ -311,7 +312,7 @@ function spec(all) {                                  // all: include the rows o
   ].filter(Boolean);
 }
 function defaults() {
-  const o = { v: 2, scene: 'studio', demo: 'on', renderer: 'auto', engine: 'wasm', density: '1', look: 'natural', crt: 'off', bloom: 60, current: 100, speed: 100,
+  const o = { v: 3, scene: 'tree', letters: 'ruv', demo: 'on', renderer: 'auto', engine: 'wasm', density: '1', look: 'natural', crt: 'off', bloom: 60, current: 100, speed: 100,
     glyphs: 'classic', words: 'GLYPH REEF', font: 'jet', ui: 'm', uifont: 'mono', trails: 0, mirror: 'off', hue: 0, cycle: 'off', back: 'abyss', seed: 7,
     fit: 'fit', live: 'on', glow3d: 'on', gpu3d: 'on', match: 'shape', exposure: 0, contrast: 100, sample: 0, sa: {}, sb: {}, sc: {} };
   for (const k in SCENES) { o.sa[k] = SCENES[k].a[2]; o.sb[k] = SCENES[k].b[2]; o.sc[k] = SCENES[k].c[2]; }
@@ -786,6 +787,7 @@ function eff(key) {
   return v;
 }
 function grid() { return { cols, rows, cw, ch, atlas: buildAtlas(), fontCss, baseY }; }
+function startLive() { return loadThree().then(() => queue(() => { if (eff('scene') === 'studio') rebuild(); syncUI(); })); }
 function rebuild() {
   eng = pickEngine();
   layout();
@@ -794,6 +796,8 @@ function rebuild() {
   if (sc === SCENES.studio) o.image = studioPixels(cols, rows);
   eng.create(cols, rows, (cols * cw) / (rows * ch), o);
   if (sc === SCENES.studio) studioLevels();
+  if (sc === SCENES.tree) eng.set(2, opts.letters === 'ruv' ? 1 : 0);
+  if (sc === SCENES.studio && !live.asked && !live.lost) startLive();   // three.js is over a megabyte, so it is fetched the first time the Studio opens
   ren.resize(g); ren.look(lookState());
   FX.prev = null;
   $('s-grid').textContent = cols + '×' + rows;
@@ -1106,7 +1110,8 @@ const DEMOS = [
   { name: 'Drawn with your words, in amber', sample: 6, sa: '1', sb: '1', sc: '0', look: 'amber', glyphs: 'words' },
 ];
 const DEMO_BASE = { look: 'natural', glyphs: 'classic', mirror: 'off', trails: 0, back: 'abyss', hue: 0, cycle: 'off', crt: 'off' };
-let demoAt = 0, demoT = 0;
+let demoAt = 0, demoT = 0, demoKeep = null;            // demoKeep: the look the page had before the demo dressed it up
+function lookOf() { const o = {}; for (const k in DEMO_BASE) o[k] = opts[k]; return o; }
 function demoOn() { return opts.demo === 'on' && eff('scene') === 'studio' && !onUpload(); }
 function demoLabel() { return 'Demo ' + (demoAt + 1) + '/' + DEMOS.length + ': ' + DEMOS[demoAt].name; }
 function applyDemo(i) {                               // put one example's settings in place
@@ -2015,7 +2020,7 @@ function loadOpts() {
     }
     if (Number.isInteger(saved.seed) && saved.seed > 0) opts.seed = saved.seed;
     if (Number.isInteger(saved.sample) && saved.sample >= -1 && saved.sample < SAMPLES.length) opts.sample = saved.sample;
-    if (saved.v !== 2) { opts.scene = 'studio'; opts.demo = 'on'; }   // options from before the Studio became the first screen: open there once
+    if (saved.v !== 3) opts.scene = 'tree';            // options from before the Christmas tree became the first screen: open there once
   } catch (e) { /* storage can be missing or blocked; defaults stand */ }
 }
 function saveOpts() { try { localStorage.setItem('glyph-reef-options', JSON.stringify(opts)); } catch (e) { /* not essential */ } }
@@ -2123,11 +2128,17 @@ function setOpt(key, value) {
   if (sp.opts && !sp.opts.some(o => o[0] === String(value))) return chain;
   if (key === 'demo') return setDemo(String(value) === 'on');
   if (demoOn() && ['scene', 'ui', 'uifont', 'renderer', 'engine', 'density', 'speed'].indexOf(key) < 0) stopDemo(true);   // trying a setting takes over from the demo
+  const demoWas = demoOn();
   if (key === 'pa') opts.sa[eff('scene')] = String(value);
   else if (key === 'pb') opts.sb[eff('scene')] = String(value);
   else if (key === 'pc') opts.sc[eff('scene')] = String(value);
   else if (sp.text) { opts[key] = String(value).slice(0, sp.text); if (cleanWords(value)) opts.glyphs = 'words'; }
   else opts[key] = sp.range ? Math.min(sp.range[1], Math.max(sp.range[0], +value)) : String(value);
+  if (key === 'scene' && demoOn() !== demoWas) {        // the demo's looks belong to the Studio: put them on when it opens, take them off when it is left
+    if (demoWas) { if (demoKeep) Object.assign(opts, demoKeep); } else { demoKeep = lookOf(); applyDemo(demoAt); }
+    saveOpts();
+    return queue(() => { buildLut(); rebuild(); syncUI(); toast(demoOn() ? demoLabel() : SCENES[eff('scene')].hint, 5000); });
+  }
   saveOpts();
   if (key === 'renderer') return queue(async () => { await applyRenderer(); rebuild(); syncUI(); });
   if (key === 'gpu3d') live.rippleUntil = 0;
@@ -2144,6 +2155,7 @@ function setOpt(key, value) {
   if (ready) {
     if (key === 'current') eng.setSurge(opts.current / 100);
     if (key === 'pc') eng.setAccent(+eff('pc'));
+    if (key === 'letters' && eff('scene') === 'tree') eng.set(2, opts.letters === 'ruv' ? 1 : 0);
     if (key === 'ui' || key === 'uifont') applyUI();
     if ((key === 'exposure' || key === 'contrast' || key === 'match') && eff('scene') === 'studio') studioLevels();
     if (key === 'glyphs' || key === 'words') buildLut();
@@ -2418,14 +2430,13 @@ const boot = queue(async () => {
   await loadEngines();
   await restorePicture();
   if (opts.sample === -1 && !studio.canvas) opts.sample = 0;
-  if (demoOn()) applyDemo(0);
+  if (demoOn()) { demoKeep = lookOf(); applyDemo(0); }
   await applyRenderer();
   try { rebuild(); } catch (e) { toast('The animation could not start in this viewer.', 20000); throw e; }
   syncUI();
   if (reduce) setRunning(false);
   loadStores().then(() => queue(() => { applyShape(); refresh(); syncUI(); }));   // not awaited: the page is already running
-  loadThree().then(() => queue(() => { if (eff('scene') === 'studio') rebuild(); syncUI(); }));
-  toast((reduce ? 'Paused. ' : '') + (demoOn() ? demoLabel() : SCENES[eff('scene')].hint), 6000);
+  toast((reduce ? 'Paused. ' : '') + (demoOn() ? demoLabel() : (eff('scene') === 'tree' ? 'Merry Christmas. ' : '') + SCENES[eff('scene')].hint), 6000);
   const want = opts.font;
   loadFont(want).then(() => { if (opts.font === want) queue(refreshAtlas); });
 });

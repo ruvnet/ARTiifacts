@@ -4,6 +4,7 @@ use crate::gfx::Grid;
 use crate::{clamp, hash2, lerp, wrap, Rng, Stage};
 use std::f32::consts::TAU;
 
+const NAME: &[u8] = b"rUv"; // what the needles spell when lettering is on
 const DIM: &[u8] = b".:;,'";
 const MID: &[u8] = b"^v*x+~";
 const HOT: &[u8] = b"%&#W@";
@@ -73,6 +74,7 @@ pub struct Tree {
     lights: u32,
     wind: f32,
     accent: usize,
+    letters: bool,
     s: f32,
     cx: f32,
     base_y: f32,
@@ -175,7 +177,7 @@ impl Tree {
         let still = g.cells.clone();
         let nf = (70.0 * clamp(snow, 0.1, 4.0) * (w / 0.6).max(1.0)) as usize;
         let flakes = (0..nf).map(|_| Flake { x: rng.next() * w, y: rng.next(), z: rng.next() * 1.1 - 0.55, vy: 0.05 + 0.07 * rng.next(), ph: rng.next() * TAU }).collect();
-        Tree { g, still, t: 0.0, rng, pts, bulbs, orbs, flakes, stars, psi: 0.6, kick: 0.0, lights: lights.round().clamp(0.0, 2.0) as u32, wind: 1.0, accent: 0, s, cx, base_y, glyphs: 0 }
+        Tree { g, still, t: 0.0, rng, pts, bulbs, orbs, flakes, stars, psi: 0.6, kick: 0.0, lights: lights.round().clamp(0.0, 2.0) as u32, wind: 1.0, accent: 0, letters: false, s, cx, base_y, glyphs: 0 }
     }
 
     #[inline(always)]
@@ -238,6 +240,11 @@ impl Stage for Tree {
                         [lerp(lo[0], hi[0], u), lerp(lo[1], hi[1], u), lerp(lo[2], hi[2], u)]
                     },
                 ),
+            };
+            // lettering: a needle takes the letter that belongs to its cell, so rows read as text while the tree turns under them
+            let ch = match (self.letters && p.kind == 0, self.g.index(sx, sy)) {
+                (true, Some(idx)) => NAME[(idx % self.g.cols + 2 * (idx / self.g.cols)) % NAME.len()],
+                _ => ch,
             };
             self.g.plot(sx, sy, -zr, ch, c);
         }
@@ -302,6 +309,9 @@ impl Stage for Tree {
         }
         if param == 1 && v.is_finite() {
             self.accent = clamp(v, 0.0, 3.0) as usize;
+        }
+        if param == 2 {
+            self.letters = v >= 0.5;
         }
     }
     fn finite(&self) -> bool {
