@@ -93,6 +93,14 @@ test('worker: the site may live in a folder of a larger repository (SITE_PATH)',
   assert.deepEqual(seen, [`https://raw.githubusercontent.com/ruvnet/ARTiifacts/${COMMIT}/angry-terds/site/files.json`, `https://raw.githubusercontent.com/ruvnet/ARTiifacts/${COMMIT}/angry-terds/site/app.js`]);
 });
 
+test('worker: plain http is sent on to https, path and query kept, before anything else is looked at', async () => {
+  const w = world();
+  const r = await worker.fetch(new Request('http://terds.ruv.io/art/poop.webp?x=1'), w.env, { waitUntil() {} });
+  assert.equal(r.status, 301); assert.equal(r.headers.get('location'), 'https://terds.ruv.io/art/poop.webp?x=1');
+  assert.equal(w.asked.length, 0, 'GitHub is not asked');
+  assert.equal((await worker.fetch(new Request('http://terds.ruv.io/'), w.env, { waitUntil() {} })).headers.get('location'), 'https://terds.ruv.io/');
+});
+
 test('worker: reading only. Anything but GET and HEAD is refused', async () => {
   const w = world();
   for (const method of ['POST', 'PUT', 'DELETE', 'PATCH']) { const r = await w.ask('/', { method }); assert.equal(r.status, 405); assert.equal(r.headers.get('allow'), 'GET, HEAD'); }

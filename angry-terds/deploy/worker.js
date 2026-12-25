@@ -69,9 +69,12 @@ function headersFor(path, etag) {
 }
 
 async function serve(request, env, ctx) {
+  const url = new URL(request.url);
+  // plain http is sent on to https: a service worker (offline play) only runs there
+  if (url.protocol === 'http:') { url.protocol = 'https:'; return new Response(null, { status: 301, headers: { location: url.href, 'cache-control': 'public, max-age=3600' } }); }
   if (request.method !== 'GET' && request.method !== 'HEAD') return plain('Method not allowed', 405, { allow: 'GET, HEAD' });
   let path;
-  try { path = decodeURIComponent(new URL(request.url).pathname).slice(1); } catch { return plain('Not found', 404); }
+  try { path = decodeURIComponent(url.pathname).slice(1); } catch { return plain('Not found', 404); }
   if (path === '' || path.endsWith('/')) path += 'index.html';
   const { files, text } = await listOf(env), isList = path === 'files.json';
   if (!isList && !Object.hasOwn(files, path)) return plain('Not found', 404);

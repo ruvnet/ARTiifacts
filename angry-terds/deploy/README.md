@@ -34,3 +34,6 @@ Set `SITE_SHA` and `MANIFEST_SHA256` back to the release before. Its files are s
 
 | Release | `SITE_SHA` | `MANIFEST_SHA256` |
 |---|---|---|
+| 2026-12-25, build `868179e88bda`: first release, with offline play | `977b57031ed486377b7eb52c41d32d84f47db453` | `b0410b9de1fac60c40c6d3719cdb227723450a354a443c6bcc98b2087a63b97f` |
+
+The KV namespace's id is `bf0f2af6658145439fee9317a0f866a4`. The Worker has no workers.dev address.
