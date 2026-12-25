@@ -10,7 +10,7 @@
   "vars": {
     "REPO": "ruvnet/ARTiifacts",
     "SITE_PATH": "angry-terds/site",
-    "SITE_SHA": "977b57031ed486377b7eb52c41d32d84f47db453",
-    "MANIFEST_SHA256": "b0410b9de1fac60c40c6d3719cdb227723450a354a443c6bcc98b2087a63b97f"
+    "SITE_SHA": "c73511a3603703768714a016edbc0802c3dce94a",
+    "MANIFEST_SHA256": "7217fd4f35691bbe986d71c43417e72b8079a53ae85b45ef4a669a40a576d48f"
   }
 }

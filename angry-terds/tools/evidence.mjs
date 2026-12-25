@@ -24,6 +24,6 @@ if (fs.existsSync(first)) {
   if (r.levelResults) lines.push('', '### Stored solutions replayed in the browser', '', '| level | won | stars | score |', '|---|---|---|---|', ...r.levelResults.map((l) => `| ${l.id} ${r.levels ? r.levels[l.i].split(' ').slice(1).join(' ') : ''} | ${l.won ? 'yes' : 'NO'} | ${l.stars} | ${l.score} |`));
 }
 lines.push('', '## Other checks', '', ...(args.notes ? args.notes.split('|').map((n) => '- ' + n) : []), '');
-lines.push('## Not verified', '', '- Play on a physical phone (touch feel, frame rate, WebGPU on iOS and Android).', '- The audio mix by ear (it was checked by offline analysis only).', '- Long sessions (memory over many level loads was not profiled).', '');
+lines.push('## Not verified', '', '- Play on a physical phone (touch feel, frame rate, WebGPU on iOS and Android).', '- The audio mix by ear (it was checked by offline analysis only).', '- Long sessions (memory over many level loads was not profiled).', ...(args.not ? args.not.split('|').map((n) => '- ' + n) : []), '');
 fs.writeFileSync(path.join(ROOT, 'artifacts/final-evidence.md'), lines.join('\n'));
 console.log('artifacts/final-evidence.md written');

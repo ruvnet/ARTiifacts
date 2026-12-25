@@ -5,7 +5,7 @@ Written by tools/evidence.mjs. Build: dist/, page 204 KB plus its files.
 ## Unit and core tests
 
 - cargo test --release: not rerun in this pass: the core is unchanged since update 1 (core.wasm sha256 514cfffe, VERSION 4)
-- node --test tests/unit/*.test.mjs: 197/197 on the published build (198 with the http redirect test added for the site's Worker afterwards)
+- node --test tests/unit/*.test.mjs: 212/212
 - node tools/solve.mjs: 150/150 stages pass
 
 ## Visual validation of gameplay (headless Chrome, stepped clock, real pointer input)
@@ -420,14 +420,21 @@ Written by tools/evidence.mjs. Build: dist/, page 204 KB plus its files.
 ## Other checks
 
 - Title at 20 frame sizes, with and without DECREE (tests/visual/frames.mjs): 325/325
-- The site behind its Worker in a real browser (tests/visual/offline.mjs): 30/30. First visit stores all 135 files, the game loads and plays with no connection (first level, two Kings, the storm world's music), a release that arrives late is offered in Settings and taken by a tap, one that arrives early is taken at once, a damaged file is refused and fetched again past the browser's cache
-- The live site https://terds.ruv.io: 136/136 files match site/ byte for byte (tools/site-check.mjs), release 977b57031ed4, build 868179e88bda
-- In Chrome on the owner's desktop: the fixed title in the real claude.ai profile card; terds.ruv.io title and level 1; a reload served entirely by the service worker (120 of 120 requests, nothing from the network)
+- The site behind its Worker in a real browser (tests/visual/offline.mjs): 39/39. First visit stores all 135 files, the game loads and plays with no connection (first level, two Kings, the storm world's music), a release that arrives late is offered in Settings and taken by a tap, one that arrives early is taken at once, a damaged file is refused and fetched again past the browser's cache, a stored page keeps its policy, and with two tabs open a new release is never switched under a running game
+- The service worker in a stand-in world (tests/unit/sw.test.mjs, 12 of the 212): storage closed, storage full, a damaged download, hosting below the root; four of the twelve fail on the first release
+- The live site https://terds.ruv.io: 136/136 files match site/ byte for byte (tools/site-check.mjs), release c73511a36037, build fa17641c495a
+- In Chrome on the owner's desktop: a browser that held the first release took the second by itself (one reload, the old store dropped, 135 files stored again, the stored page carrying its policy); the fixed title in the real claude.ai profile card
 - Bank: 360 generated stages stand still, overlap nowhere and are won by the casual player within the set range
-- Independent review of everything that takes outside input (Worker, service worker, share codes, Claude's answers, saves): no critical or high findings, three medium and six low, listed with their fixes in docs/REVIEW-2026-12-25.md
+- Independent review of everything that takes outside input (Worker, service worker, share codes, Claude's answers, saves): no critical or high findings, three medium and six low; eight fixed in this build, one kept as a known limit (docs/REVIEW-2026-12-25.md)
 
 ## Not verified
 
 - Play on a physical phone (touch feel, frame rate, WebGPU on iOS and Android).
 - The audio mix by ear (it was checked by offline analysis only).
 - Long sessions (memory over many level loads was not profiled).
+- Offline play and Add to Home Screen on a phone (checked in headless and desktop Chrome only).
+- A real answer from Claude in the published page (the Ask Claude paths were tested against a stand-in).
+- That the second line the owner saw while aiming on an iPhone was the Coach's gold arc: it is the only line added since the version that worked better, but no capture from the phone was seen.
+- Why claude.ai showed its own notice (This browser isn't supported) on the owner's phone two minutes after a publish: the viewer draws it when one of the page's files is refused; whether a version still in review is refused to that browser was not proven.
+- Not built: a shared Daily board. An artifact's shared storage takes writes only from its owner and invited contributors, so a public board cannot live there; a board on the site needs a new write endpoint and storage on Cloudflare, which is the owner's call.
+- Not built: a RuVector memory for the Coach.
