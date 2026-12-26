@@ -29,14 +29,15 @@ async function visit(tag, phone) {
     Object.defineProperty(globalThis.screen, 'width', { get: () => 402 }); Object.defineProperty(globalThis.screen, 'height', { get: () => 874 });
     Object.defineProperty(globalThis, 'innerHeight', { get: () => 812 });
     const style = document.createElement('style'); style.textContent = ':root{--edge-t:62px!important;--edge-b:34px!important}';
-    const add = () => (document.head ? document.head.appendChild(style) : requestAnimationFrame(add)); add();
+    const head = new MutationObserver(() => { if (document.head) { document.head.appendChild(style); head.disconnect(); } });
+    head.observe(document, { childList: true, subtree: true });                 // in place before the page's first script decides
   }, phone);
   const until = async (fn, ms) => { const t0 = Date.now(); for (;;) { try { const v = await page.evaluate(fn); if (v) return v; } catch { /* loading */ } if (Date.now() - t0 > ms) return null; await page.waitForTimeout(200); } };
   await page.goto(site + '/', { timeout: 120000 });
   build = await until(async () => { if (!globalThis.__terd) return null; await globalThis.__terd.ready; return globalThis.terdSite && globalThis.terdSite.build; }, 180000);
   check(`${tag}: the live site starts`, !!build, build);
   release = await page.evaluate(async () => (await fetch('./', { method: 'HEAD', cache: 'no-store' })).headers.get('x-terds-release'));
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => { const f = globalThis.terdFill.state(); return f.sure || (!f.on && performance.now() > 1400); }, null, { timeout: 20000 });
   const look = () => page.evaluate(() => {
     const seen = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !el.closest('[hidden]'); };
     const stars = [...document.querySelectorAll('img.star')].filter(seen), press = [...document.querySelectorAll('#app button, #app .tile, #app .sheet, #hint')].filter(seen);
@@ -46,8 +47,8 @@ async function visit(tag, phone) {
   });
   let s = await look();
   if (phone) {
-    check(`${tag}: the page is as tall as the screen, and sure of it`, s.fill && s.fill.on && s.fill.sure && s.fill.gap === 62 && s.app === 874, s.fill);
-    check(`${tag}: Settings says so`, s.info === `Screen 402 x 874, page 402 x 812, edges 62 0 34 0. Home Screen app: filled 62 more. Build ${build}.`, s.info);
+    check(`${tag}: the page is as tall as the screen, decided once`, s.fill && s.fill.on && s.fill.sure && s.fill.gap === 62 && s.fill.fills === 1 && s.app === 874, s.fill);
+    check(`${tag}: Settings says so`, s.info === `Screen 402 x 874, page 402 x 812, edges 62 0 34 0. Home Screen app: filled 62 more, and the page does not scroll. Build ${build}.`, s.info);
   } else {
     check(`${tag}: an ordinary tab is left alone`, s.fill && !s.fill.on && s.fill.why === 'tab' && s.app === 874, s.fill);
     check(`${tag}: Settings says what it measured`, /^Screen \d+ x \d+, page 402 x 874, edges 0 0 0 0\. Browser: a browser tab\. Build [0-9a-f]{12}\.$/.test(s.info || ''), s.info);

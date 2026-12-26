@@ -151,9 +151,13 @@ Vibration (where the device has it) can be switched off in Settings.
   suite) and in the artifact viewer; not on a phone. The one screenshot from an iPhone so far showed two faults that
   none of those show.
 - On an iPhone, iOS can lay a Home Screen app's page out shorter than the screen (WebKit bug 313800), which leaves a
-  band at the bottom. The page then makes itself as tall as the screen and keeps its controls out of the added part
-  (docs/adr/ADR-033). Whether iOS draws there is not confirmed; if it does not, the band stays, in the colour of the
-  scene above it. Settings on the site shows what the phone measures.
+  band at the bottom. The page then makes itself as tall as the screen, once, and keeps its controls out of the
+  added part (docs/adr/ADR-033). Whether iOS draws there is not confirmed; if it does not, the band stays, in the
+  colour of the scene above it. Settings on the site shows what the phone measures. The first attempt at this
+  (release 5) flickered on an iPhone and was withdrawn after nine minutes: docs/INCIDENT-2026-12-26.md.
+- A browser can keep the script of one release and run it with the page of the next. The two name their build and
+  will not run mixed, and the site's page asks for its script by version (docs/adr/ADR-034). `three.js`, pictures
+  and sounds are still asked for under plain addresses.
 - The audio mix was checked by analysis only, not by ear.
 - A pasted level code is checked by replaying its proof in one go: a long or hostile one can hold the page for a second or two.
 - Offline play was tested in headless Chrome and in desktop Chrome, not on a phone. Safari may clear a site that is not

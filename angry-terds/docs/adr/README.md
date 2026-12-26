@@ -36,7 +36,8 @@ All dated 2026-12-25. Accepted unless marked; ADR-009 is superseded by ADR-013, 
 | [ADR-030](ADR-030-a-site-of-its-own-served-from-one-pinned-commit.md) | A site of its own, served from one pinned commit | ADR-019, ADR-023 |
 | [ADR-031](ADR-031-offline-play-one-store-per-build.md) | Offline play: one store per build, nothing kept unchecked | ADR-019, ADR-030 |
 | [ADR-032](ADR-032-a-public-daily-board-rows-are-replays.md) | A public Daily board on the site: a row is a replay, and every device confirms what it shows | ADR-021, ADR-023, ADR-030, ADR-031 |
-| [ADR-033](ADR-033-the-page-fills-an-iphone-screen-itself.md) | The page fills an iPhone's screen itself when iOS lays it out short; a star is a plain picture | ADR-029, ADR-030, ADR-031 |
+| [ADR-033](ADR-033-the-page-fills-an-iphone-screen-itself.md) | The page fills an iPhone's screen itself when iOS lays it out short; a star is a plain picture | ADR-029, ADR-030, ADR-031, ADR-034 |
+| [ADR-034](ADR-034-the-page-and-the-script-name-their-build.md) | The page and the script name their build; the site's page asks for its script by version; a failed start says what failed | ADR-030, ADR-031, ADR-033 |
 
 ## Dependency list
 
@@ -74,4 +75,5 @@ Direct prerequisites (the table above also lists non-blocking relations).
 - ADR-030: ADR-019, ADR-023
 - ADR-031: ADR-019, ADR-030
 - ADR-032: ADR-021, ADR-023, ADR-030, ADR-031
-- ADR-033: ADR-029, ADR-030, ADR-031
+- ADR-033: ADR-029, ADR-030, ADR-031, ADR-034
+- ADR-034: ADR-030, ADR-031, ADR-033

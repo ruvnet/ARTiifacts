@@ -11216,6 +11216,9 @@ function confirmRows(rows, { holds, show, known: known3 = /* @__PURE__ */ new Ma
 // terd:terd-sim
 var SIM = "51145932";
 
+// terd:terd-made
+var MADE = "15d6e0afc3fa";
+
 // web/src/main.js
 var TEST = !!globalThis.__TERD_TEST__;
 var KEY_AIM = { ArrowUp: [0.035, 0], ArrowDown: [-0.035, 0], ArrowRight: [0, 0.03], ArrowLeft: [0, -0.03] };
@@ -12090,12 +12093,12 @@ function endWatch() {
 function onEnd(result, enemiesLeft) {
   const { kind } = app, watching = kind === "watch";
   if (!watching) lastGame = { ref: refOf(), stage: app.stage, tape: game.session.tape.map((t) => ({ ...t })), score: result.score, stars: result.stars, won: result.won, from: kind === "custom" && app.mine ? "bench" : kind === "level" ? "levels" : "title" };
-  const sheet = (watching ? endOfWatch : kind === "decree" ? endOfDecree : kind === "custom" ? endOfCustom : kind === "endless" ? endOfEndless : kind === "daily" ? endOfDaily : endOfLevel)(result, enemiesLeft);
+  const sheet2 = (watching ? endOfWatch : kind === "decree" ? endOfDecree : kind === "custom" ? endOfCustom : kind === "endless" ? endOfEndless : kind === "daily" ? endOfDaily : endOfLevel)(result, enemiesLeft);
   if (!watching) persist();
   coachStop();
   ui.showReplay("");
   ui.setExtras(!watching && lastGame.tape.length > 0, !watching && lastGame.tape.length > 0 && !!lastGame.ref);
-  ui.showResult({ won: result.won, stars: result.stars, score: result.score, home: kind !== "level", ...sheet });
+  ui.showResult({ won: result.won, stars: result.stars, score: result.score, home: kind !== "level", ...sheet2 });
   audio.duck(0.7);
   audio.play(result.won ? "win" : "lose");
 }
@@ -12169,6 +12172,8 @@ async function boot(hot2) {
     createRenderer(stageEl, { prefer, toneMapped: ART.toneMapped }).then((m) => {
       step(1);
       return m;
+    }, (e) => {
+      throw Object.assign(new Error(e && e.message || String(e)), { needs: "graphics" });
     }),
     art.then(() => step(2))
   ]);
@@ -12347,19 +12352,72 @@ async function fetchTheRest() {
   for (let k = 1; k <= LEVELS.length; k++) await quietly(readyAll(needs(LEVELS[(index + k) % LEVELS.length]), true));
   await quietly(readyAll(Object.keys(loader.files), true));
 }
+function sheet(message, detail, again) {
+  const box3 = document.getElementById("fatal"), msg = document.getElementById("fatal-msg"), more = document.getElementById("fatal-detail");
+  if (!box3 || !msg) return;
+  msg.textContent = message;
+  if (more) more.textContent = detail || "";
+  let button = document.getElementById("fatal-again");
+  if (again && !button && box3.firstElementChild) {
+    button = document.createElement("button");
+    button.id = "fatal-again";
+    button.type = "button";
+    button.textContent = "LOAD IT AGAIN";
+    button.style.cssText = "display:block;margin:18px auto 0;padding:10px 22px 12px;border:0;border-radius:999px;font:inherit";
+    box3.firstElementChild.appendChild(button);
+  }
+  if (button) {
+    button.hidden = !again;
+    button.onclick = again || null;
+  }
+  box3.hidden = false;
+}
+var MIXED = "terds-mixed";
+var Mixed = class extends Error {
+};
+function mixedUp() {
+  let tried = true;
+  try {
+    tried = sessionStorage.getItem(MIXED) === MADE;
+    sessionStorage.setItem(MIXED, MADE);
+  } catch (e) {
+  }
+  if (!tried) {
+    location.reload();
+    return;
+  }
+  loader.close();
+  sheet(
+    "Two versions of the game got mixed up in this browser. Loading it again sorts that out.",
+    `page ${loader.made || "unnamed"}, script ${MADE}`,
+    () => {
+      const url = new URL(location.href);
+      url.searchParams.set("fresh", MADE + "-" + Date.now().toString(36));
+      location.replace(url.href);
+    }
+  );
+}
 function fail(e) {
+  if (e instanceof Mixed) {
+    mixedUp();
+    throw e;
+  }
   loader.close();
   const detail = String(e && e.message || e);
-  try {
-    (ui || createUI(handlers)).fatal("The game needs WebGL2 or WebGPU and WebAssembly. Try another browser or update this one.", detail);
-  } catch (e2) {
-  }
+  const needs2 = e && e.needs === "graphics" ? "The game needs WebGL2 or WebGPU, and this browser would not start either. Try another browser or update this one." : typeof WebAssembly !== "object" ? "The game needs WebAssembly, which this browser does not have. Try another browser or update this one." : "";
+  sheet(needs2 || "The game could not start. That is a fault in the game, not in your browser or your phone.", detail, needs2 ? null : () => location.reload());
   console.error("Angry Terds failed to start: " + (e && e.stack || e));
   throw e;
 }
 for (const path of ["three.js", "app.js"]) loader.here(path);
 var hot = globalThis.claude && globalThis.claude.hot;
-var ready = (hot && hot.ready ? new Promise((resolve) => hot.ready((data) => resolve(data || {}))) : Promise.resolve(hot && hot.data || {})).then(boot).catch(fail);
+var ready = (loader.made !== MADE ? Promise.reject(new Mixed(`page ${loader.made || "unnamed"}, script ${MADE}`)) : (hot && hot.ready ? new Promise((resolve) => hot.ready((data) => resolve(data || {}))) : Promise.resolve(hot && hot.data || {})).then(boot).then((value) => {
+  try {
+    sessionStorage.removeItem(MIXED);
+  } catch (e) {
+  }
+  return value;
+})).catch(fail);
 globalThis.__terd = {
   ready,
   frame(n = 1, dt = DT) {

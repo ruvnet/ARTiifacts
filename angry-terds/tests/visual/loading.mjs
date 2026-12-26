@@ -10,11 +10,13 @@ import { needs } from '../../web/src/levels/needs.js';
 const dir = path.join(process.env.TERD_ROOT || ROOT, 'dist'), outDir = path.join(ROOT, 'artifacts/visual/v5-loading');   // TERD_ROOT: a staged copy of a build
 fs.rmSync(outDir, { recursive: true, force: true }); fs.mkdirSync(outDir, { recursive: true });
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.webp': 'image/webp', '.mp3': 'audio/mpeg' };
-let broken = null; const asked = [];
+let broken = null, changed = null; const asked = [];              // changed(rel, text): another text for a file, as a browser's kept copy or an older release would be
 const server = http.createServer((req, res) => {
   const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).slice(1) || 'index.html', file = path.join(dir, rel);
   asked.push(rel);
   if ((broken && broken(rel)) || !fs.existsSync(file)) { res.writeHead(rel === 'favicon.ico' ? 204 : 503).end(); return; }
+  const other = changed && /\.(html|js)$/.test(rel) ? changed(rel, fs.readFileSync(file, 'utf8')) : null;
+  if (other != null) { res.writeHead(200, { 'content-type': MIME[path.extname(file)], 'cache-control': 'no-store' }).end(other); return; }
   res.writeHead(200, { 'content-type': MIME[path.extname(file)], 'cache-control': 'no-store' }); fs.createReadStream(file).pipe(res);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -123,6 +125,49 @@ for (const [w, i] of [[1, 10], [2, 20], [3, 30], [4, 40]]) { // someone who come
   const c = await open({ reduced: 'reduce' }); await c.page.waitForSelector('#ld-pct');
   check('reduced motion: nothing on the loading screen animates', await c.page.evaluate(() => [...document.querySelectorAll('#loader *')].every((e) => getComputedStyle(e).animationName === 'none')));
   await until(c.page, () => document.getElementById('btn-play')?.disabled === false && document.getElementById('loader')?.hidden); await c.close();
+}
+// ------------------------------------------------------------------ when the game cannot start
+const sheet = (page) => page.evaluate(() => { const f = document.getElementById('fatal'), b = document.getElementById('fatal-again'); return { up: !f.hidden, msg: document.getElementById('fatal-msg').textContent, detail: document.getElementById('fatal-detail').textContent, button: !!b && !b.hidden, title: !document.getElementById('title').hidden, play: document.getElementById('btn-play')?.disabled === false }; });
+const pages = () => asked.filter((f) => f === 'index.html').length;
+for (const [what, alter] of [['a page from another release', (text) => text.replace(/made: '[0-9a-f]{12}'/, "made: '000000000000'")], ['a page from before pages were named', (text) => text.replace(/made: '[0-9a-f]{12}',/, '')]]) {
+  // The page and the script are from two releases: a browser kept one of them. Nothing of the game may start.
+  changed = (rel, text) => (rel === 'index.html' ? alter(text) : null);
+  const v = await open({});
+  await until(v.page, () => !document.getElementById('fatal')?.hidden && document.getElementById('loader').hidden);   // the loading screen makes way for it
+  let s = await sheet(v.page); await v.shot('mixed');
+  check(`${what}: the page is loaded again once, by itself, before anything is said`, pages() === 2, `${pages()} loads`);
+  check(`${what}: then the sheet says what happened, and offers to load it again`, s.up && /Two versions of the game got mixed up/.test(s.msg) && s.button && /^page (000000000000|unnamed), script [0-9a-f]{12}$/.test(s.detail), JSON.stringify(s));
+  check(`${what}: it does not blame the browser, and the game has not started`, !/WebGL|WebAssembly|browser or update/.test(s.msg) && !s.play, s.msg);
+  changed = null;                                                           // by now the right page is to be had
+  await Promise.all([v.page.waitForNavigation(), v.page.click('#fatal-again')]);
+  await until(v.page, () => document.getElementById('btn-play')?.disabled === false && document.getElementById('loader')?.hidden);
+  s = await sheet(v.page);
+  check(`${what}: LOAD IT AGAIN asks at a fresh address and the game starts`, /[?&]fresh=[0-9a-f]{12}-/.test(v.page.url()) && !s.up && s.play, v.page.url());
+  await v.close();
+}
+{ // the two halves match: no extra load, nothing remembered
+  const v = await open({});
+  await until(v.page, () => document.getElementById('btn-play')?.disabled === false && document.getElementById('loader')?.hidden);
+  check('a page and a script of one release start with one load', pages() === 1 && (await v.page.evaluate(() => sessionStorage.getItem('terds-mixed'))) === null, `${pages()} loads`);
+  await v.close();
+}
+{ // a fault of the game's own at start-up (here: a button the script needs is not in the page)
+  changed = (rel, text) => (rel === 'index.html' ? text.replace('id="btn-trophy"', 'id="btn-trophy-gone"') : null);
+  const v = await open({});
+  await until(v.page, () => !document.getElementById('fatal')?.hidden && document.getElementById('loader').hidden);
+  const s = await sheet(v.page); await v.shot('fault');
+  check('a fault of the game\'s own says so, shows what failed and offers to load again', s.up && /could not start\. That is a fault in the game, not in your browser/.test(s.msg) && s.detail.length > 8 && s.button, JSON.stringify(s));
+  check('and does not say the browser lacks WebGL2', !/WebGL|WebGPU|WebAssembly/.test(s.msg), s.msg);
+  changed = null; await v.close();
+}
+{ // a browser that really has no graphics device to give
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 } }), page = await ctx.newPage();
+  await page.addInitScript(() => { globalThis.__TERD_BACKEND__ = 'webgl'; HTMLCanvasElement.prototype.getContext = () => null; });
+  await page.goto(origin, { waitUntil: 'commit' });
+  await until(page, () => !document.getElementById('fatal')?.hidden && document.getElementById('loader').hidden);
+  const s = await sheet(page); fs.writeFileSync(path.join(outDir, 'no-graphics.png'), await page.screenshot());
+  check('no WebGL2 and no WebGPU: that is what it says, with no button that could not help', /needs WebGL2 or WebGPU/.test(s.msg) && !s.button, JSON.stringify(s));
+  await ctx.close();
 }
 fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 1));
 console.log(`[v5-loading] ${report.steps.filter((s) => s.ok).length}/${report.steps.length} checks passed, ${report.shots.length} captures`);

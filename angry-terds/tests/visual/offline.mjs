@@ -21,7 +21,10 @@ const listOf = (map) => JSON.stringify({ files: Object.fromEntries([...map].filt
 function next(map, name) {
   const two = new Map(map), was = buildOf(map);
   two.set('app.js', Buffer.concat([map.get('app.js'), Buffer.from(`\n// release ${name}\n`)]));
-  two.set('index.html', Buffer.from(map.get('index.html').toString().replaceAll(was, name)));
+  // its page asks for its own script: the address names the script's bytes (tools/site.mjs)
+  const version = sha(two.get('app.js')).slice(0, 12);
+  if (!/app\.js\?v=[0-9a-f]{12}"/.test(map.get('index.html').toString())) throw new Error('the page does not ask for its script by version');
+  two.set('index.html', Buffer.from(map.get('index.html').toString().replaceAll(was, name).replace(/app\.js\?v=[0-9a-f]{12}"/g, `app.js?v=${version}"`)));
   let sw = map.get('sw.js').toString().replaceAll(was, name);
   const files = JSON.parse(/const FILES = (\{.*\});/.exec(sw)[1]);
   for (const rel of ['app.js', 'index.html']) files[rel] = [two.get(rel).length, sha(two.get(rel))];
@@ -81,6 +84,10 @@ const stored = () => T(async () => { const out = {}; for (const name of await ca
 await page.goto(base + '/');
 check('the site starts', (await ready()) === first.build, await T(() => window.terdSite && window.terdSite.build));
 check('where there is no Claude, there is no DECREE and no Ask Claude', await T(() => document.getElementById('btn-decree').hidden && !window.claude));
+{ // the page asks for its script at an address that names the script's own bytes
+  const src = await T(() => document.querySelector('script[type="module"][src]').getAttribute('src')), want = './app.js?v=' + sha(first.map.get('app.js')).slice(0, 12);
+  check('the page asks for its script by version', src === want && (await T((href) => !!document.querySelector(`link[rel="modulepreload"][href="${href}"]`), want)), `${src} for ${want}`);
+}
 let state = await until(() => { const s = window.__terd.offline(); return s && s.phase === 'ready' ? s : null; }, 120000);
 check('the whole game is stored on the first visit, without being asked', state && state.have === state.total && state.total >= 130, JSON.stringify(state || await T(() => window.__terd.offline())));
 check('the page is served by the worker from now on', await T(() => !!navigator.serviceWorker.controller));
@@ -179,7 +186,9 @@ check('the game in the first tab goes on untouched', (await T(() => window.__ter
 // the player asks for it in the second tab: that tab loads again as the new release
 await other.click('#btn-settings'); await other.waitForTimeout(400); await other.click('#btn-offline');
 const switched = await untilO(async (b) => { if (!window.__terd || window.terdSite.build !== b) return null; await window.__terd.ready; return true; }, 60000, fourth.build);
-check('a tap in the second tab switches that tab', !!switched, await O(() => window.terdSite && window.terdSite.build));
+// (if it ever does not: what the tab knew, and where the new worker stands)
+const whyNot = switched ? '' : JSON.stringify(await O(async () => { const reg = await navigator.serviceWorker.getRegistration(), st = (w) => (w ? w.state : null); return { build: window.terdSite && window.terdSite.build, waiting: window.terdSite && window.terdSite.waiting, line: document.getElementById('btn-offline').textContent, settings: !document.getElementById('settings').hidden, workers: reg ? [st(reg.installing), st(reg.waiting), st(reg.active)] : null, offline: window.__terd.offline() }; }).catch((e) => String(e)));
+check('a tap in the second tab switches that tab', !!switched, whyNot);
 // the first tab is told, keeps its game, and follows at its next title
 const told = await until(() => window.terdSite.stale === true, 20000);
 check('the first tab is told and keeps its game for now', !!told && (await T(() => window.terdSite.build)) === third.build && (await T(() => window.__terd.state().mode)) === 'level');
@@ -204,6 +213,18 @@ const again = await T(async () => { try { const r = await fetch('art/poop.webp')
 check('and stored once it arrives whole', again === 200 && await until(async (name) => !!(await (await caches.open(name)).match('/art/poop.webp')), 5000, 'terds-' + latest.build), String(again));
 // the refusal above is logged by the browser as a failed request: that one line is expected, nothing else is
 const others = errors.filter((e) => !/poop\.webp|Failed to load resource|FetchEvent|network error/i.test(e));
+{ // A browser that kept an older release's script under the plain address (what an iPhone's Safari did, which put
+  // "the game needs WebGL2" on the screen): the page of this release must not be handed that copy.
+  const old = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 1, serviceWorkers: 'block' }), tab = await old.newPage(), said = [];
+  let plain = 0;
+  tab.on('pageerror', (e) => said.push(String(e)));
+  await tab.addInitScript(() => { window.__TERD_BACKEND__ = 'webgl'; });
+  await tab.route((url) => url.pathname === '/app.js' && !url.search, (route) => { plain += 1; return route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: "throw new Error('a kept copy of an older script ran');\n" }); });
+  await tab.goto(base + '/');
+  const up = await tab.waitForFunction(() => document.getElementById('btn-play')?.disabled === false && document.getElementById('loader').hidden, null, { timeout: 60000 }).then(() => true, () => false);
+  check('a kept copy of an older script is never asked for, and the game starts', up && plain === 0 && said.length === 0, `plain address asked ${plain} times; ${said.join(' | ').slice(0, 200)}`);
+  await old.close();
+}
 check('no other errors in the whole run', others.length === 0, others.slice(0, 3).join(' | '));
 check('the Worker asked GitHub for each file once per release, never twice', new Set(origin).size === origin.length, `${origin.length} asks for ${new Set(origin).size} files`);
 

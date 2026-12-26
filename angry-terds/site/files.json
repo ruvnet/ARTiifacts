@@ -1,6 +1,6 @@
 {
  "site": "https://terds.ruv.io/",
- "build": "8b73915d292c",
+ "build": "ed3691ad7596",
  "worker": [
   "_worker/worker.js",
   "_worker/daily.js"
@@ -15,8 +15,8 @@
    "sha256": "8dd4aad520cb89329f0ee421127a5dd40b7abfc75fcf007289b987c46a7920c0"
   },
   "app.js": {
-   "bytes": 536248,
-   "sha256": "ec1f624eeb5fa09593f86cce1746e67226a93ef99e662eb4e0b6e63fa8c1de5c"
+   "bytes": 538437,
+   "sha256": "71fbcd92adb6b06bf2a3cb7261b2511704decb3594caebb930bf8b9881732926"
   },
   "art/banner.webp": {
    "bytes": 6246,
@@ -539,8 +539,8 @@
    "sha256": "e4698e0356942f5a77646c89ff3784a17c982aac1777dad8bc6009b09b8f62b4"
   },
   "index.html": {
-   "bytes": 230570,
-   "sha256": "1a63b88707cec54c03c6be88e09e64ab3b8fcb32f39b1fd7fae9412cb4161325"
+   "bytes": 235661,
+   "sha256": "2761db470d1b26fe5bbe16007bb605db33d6616a0fc21f483f44080ae49701d2"
   },
   "manifest.webmanifest": {
    "bytes": 959,
@@ -552,7 +552,7 @@
   },
   "sw.js": {
    "bytes": 18522,
-   "sha256": "e34643a0fb48b84d45ac48749515ec2b0cb4be9215b9a94bc4b62e9c0f98eef5"
+   "sha256": "80238c69ccc2d19f5e75e6d28d0722ef7555b8158a9322e2867e500c5ee428a3"
   },
   "three.js": {
    "bytes": 827478,

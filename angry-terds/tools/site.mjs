@@ -44,6 +44,15 @@ if (fs.existsSync(extra)) {
   const title = html.indexOf('</title>');
   if (title < 0) throw new Error('the page has no <title>');
   html = html.slice(0, title + 8) + '\n' + head.trim() + html.slice(title + 8);
+  // The page asks for its script at an address that names the script's own bytes. A browser that kept the script of
+  // an older release under the plain address cannot hand it to this page: that mix of two releases is what once put
+  // "the game needs WebGL2" on a phone. The Worker and the service worker go by the path alone, so both answer the
+  // same file whatever follows the question mark. (An artifact's files are released together: its page keeps the plain address.)
+  const version = sha(fs.readFileSync(path.join(from, 'app.js'))).slice(0, 12);
+  for (const plain of ['href="./app.js"', 'src="./app.js"']) {
+    if (html.split(plain).length !== 2) throw new Error(`the page should have ${plain} exactly once`);
+    html = html.replace(plain, plain.slice(0, -1) + '?v=' + version + '"');
+  }
   // The service worker's list: every file except itself, the list and this page's own hash (the page is added below).
   // Order is the order the game needs them in when it stores the rest in the background: see web/src/offline.js.
   fs.writeFileSync(path.join(out, 'index.html'), html);                    // without the start script, to settle the other hashes

@@ -495,21 +495,47 @@ On the site only. Inside Claude `createBoard` returns null, `__terd.board()` is 
   `globalThis.terdFill = { fillFor, check, state, say, onchange }`.
   - `fillFor({ standalone, sw, sh, iw, ih, top, bottom, atTop })` gives `{ gap, full, why }`. `gap` 0 leaves the page
     alone and `why` says why: `tab`, `window`, `fits`, `odd`, `edge`, `bar`, `end`. Otherwise `why` is `short` and
-    the page should be `full` CSS pixels tall, `gap` more than it is.
-  - `state()` gives `{ on, gap, full, why, sure, seen }`: `sure` once the taller page was found not to scroll, `why`
-    is `scrolls` after one that did, `seen` is what was measured. `say()` is the line Settings shows.
+    the page should be `full` CSS pixels tall, `gap` more than it is. It is only ever asked about a page that is
+    not filled.
+  - **The rule:** a fill is decided once, from the page as it was before, and stands for its frame (the same kind
+    of page, as wide as it was, within 8 pixels). A filled page is never judged by what it measures. A change of
+    frame gives the fill up; a new one needs two looks that agree, 100 ms apart. Only the first look of a page
+    fills at once.
+  - **The counter:** a frame filled a third time within four seconds, or seven fills within a minute, turn the
+    script off until the page is loaded again (`why` is `unsteady`, `frozen` is true). A frame's name is the kind of
+    page and its width in steps of 8 pixels; a refusal (`scrolls`) is kept under that name too.
+  - `state()` gives `{ on, gap, full, why, sure, shown, was, frozen, fills, seen }`. `was` is the height the fill
+    was decided from. `shown`: the page then read as tall as the screen. `sure`: that, or the page was asked to
+    scroll and did not move. `why` is `scrolls` after one that did (final for the visit), `turned` while the page is
+    measured again after a turn. `seen` is the latest measurement. `say()` is the line Settings shows.
     `onchange(state)` is called when any of it changes.
-  - The scroll question is asked when the page is made taller, again 400 ms after `load` and 2 s after the script
-    ran, and never during play. The page is scrolled back only if the question moved it.
+  - The scroll question is asked only of a filled page that still reads short: 640 ms after the fill and once more
+    at 2.4 s. The page is scrolled back only if the question moved it. Nothing listens for `scroll`; a page that a
+    text field moved is put back on `focusout`, when nobody is typing.
   - It keeps `angry-terds-top` = `1` on the device once the app was seen lying under the status bar.
 - **Styles.** `--edge-t`, `--edge-r`, `--edge-b`, `--edge-l` are the insets as the system gives them. `--safe-t` and
   the other three are what the layout keeps clear of; they are the same except in `html.fill`, where `--safe-b` is
   the larger of `--edge-b` and `--fill-gap`. In `html.fill` the document, `#app` and `#loader` are `--fill-h` tall,
-  and the page's own background is `--foot`: the colour at the foot of what is on screen. `data-world` on the root
-  element names the world on screen (`ui.setWorld`).
+  and the page's own background is `--foot`: the colour at the foot of what is on screen. `html.shown` is set with
+  `state().shown` and styles nothing yet. `data-world` on the root element names the world on screen
+  (`ui.setWorld`).
 - **Rule for anything placed at the bottom:** use `--safe-b`, never `env(safe-area-inset-bottom)` or `--edge-b`.
   That is what keeps it out of a part of the screen iOS may not draw.
 - **A star** is `<img class="star">` with the sprite `star` as its source, lit by the class `on`. Rows of three are
-  made by `STARS(n)` in `web/src/ui/ui.js`. There is no `#i-star` symbol.
+  made by `STARS(n)` in `web/src/ui/ui.js`. There is no `#i-star` symbol. A picture without a source is hidden, so
+  none shows its description while its file is on the way.
 - **Settings** has `#screen-info`: `ui.setScreen(words)`, on the site only: `terdFill.say()` and the build's name.
 
+## 18. Two halves of one build; a start that fails (ADR-034)
+
+- `tools/build.mjs` names the build: twelve hex digits of a SHA-256 over the script, the page's template,
+  `web/fill.js` and `web/boot.js`. The page has it as `terdBoot.made`, the script as `MADE` from the module
+  `terd-made`. The script has the name in exactly one place, as long as the placeholder it replaces.
+- `web/src/main.js` compares the two before anything else. If they differ: one `location.reload()`, remembered in
+  `sessionStorage` under `terds-mixed` (cleared by a start that works); after that, or where nothing can be
+  remembered, the sheet, with LOAD IT AGAIN going to the same page with `?fresh=<MADE>-<time>`.
+- `tools/site.mjs` writes `./app.js?v=<12 hex of the script's SHA-256>` into the site's page, in the preload and in
+  the script tag. `deploy/worker.js` and `web/site/sw.js` go by the path alone.
+- The sheet (`#fatal`, `#fatal-msg`, `#fatal-detail`, `#fatal-again`) is written by `sheet(message, detail, again)`
+  in `web/src/main.js`, which needs only the first three and makes the button itself where a page has none. The
+  browser is named as the cause only for an error marked `needs: 'graphics'` or where `WebAssembly` is missing.

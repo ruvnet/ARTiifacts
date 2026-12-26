@@ -29,11 +29,14 @@ body { background: var(--sky); color: var(--purple-deep); font-family: var(--fon
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
 button { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
+img:not([src]) { visibility: hidden; }                 /* a picture that has not arrived shows nothing, not its description */
 #app { position: fixed; inset: 0; overflow: hidden; background: linear-gradient(#49d0ee, #b8f1f4 52%, #22c7d6 52.2%, #0f8f9a); }
-/* An iPhone Home Screen app whose page iOS made shorter than the screen (web/fill.js sets the class and the two
+/* An iPhone Home Screen app whose page iOS made shorter than the screen (web/fill.js sets the classes and the two
    sizes). The document becomes as tall as the screen and the game covers all of it. The added part counts as the
-   bottom inset, so every control stays where it could be seen before. The page's own colour is what shows where
-   iOS draws nothing: the foot of whatever is on screen, not the sky. */
+   bottom inset, so every control stays where it could be seen before, whether or not iOS draws there. (html.shown
+   is set when the page then reads as tall as the screen. Nothing is styled by it yet: once a phone has confirmed
+   that the added part is drawn, that is the switch that lets controls use it.) The page's own colour is what
+   shows where iOS draws nothing: the foot of whatever is on screen. */
 html.fill, html.fill body { height: var(--fill-h); }
 html.fill { --safe-b: max(var(--edge-b), var(--fill-gap)); }
 html.fill #app, html.fill #loader { position: absolute; inset: 0 auto auto 0; width: 100%; height: var(--fill-h); }
@@ -810,9 +813,10 @@ svg.ico { width: 1em; height: 1em; display: block; fill: var(--cream); stroke: v
   <style>
   #fatal { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(47,18,51,.88); color: var(--cream); padding: 24px; text-align: center; font-size: 17px; line-height: 1.350; z-index: 9; }
   #fatal div { max-width: 420px; } #fatal b { display: block; font-family: var(--font-display); font-weight: 400; font-size: 26px; margin-bottom: 8px; color: var(--gold); }
+  #fatal button { margin-top: 18px; padding: 10px 22px 12px; border: 0; border-radius: 999px; background: var(--gold); color: var(--purple-deep); font: 400 18px var(--font-display); cursor: pointer; }
   #fatal code { display: block; margin-top: 12px; font-size: 12px; opacity: .8; word-break: break-word; font-family: ui-monospace, monospace; font-weight: 400; }
   </style>
-  <div id="fatal" hidden><div><b>Well, that stinks.</b><span id="fatal-msg">The game could not start.</span><code id="fatal-detail"></code></div></div>
+  <div id="fatal" hidden><div><b>Well, that stinks.</b><span id="fatal-msg">The game could not start.</span><code id="fatal-detail"></code><button id="fatal-again" type="button" hidden>LOAD IT AGAIN</button></div></div>
 </div>
 
 <!--__SCRIPTS__-->

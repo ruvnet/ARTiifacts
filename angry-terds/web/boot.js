@@ -96,6 +96,8 @@
   }
 
   globalThis.terdBoot = {
+    /** The build this page was made in. The script names its own, and the two must be the same (see main.js). */
+    made: '/*__MADE__*/',
     files: FILES, file, load,
     /** Address of a picture: the copy in memory if it is here, otherwise its place next to the page. */
     url: (path) => urls.get(path) || path,

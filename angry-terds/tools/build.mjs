@@ -46,6 +46,7 @@ const wasmFile = at('web/wasm/terd_core.wasm');
 // The rules of the game as a fingerprint: the physics core and every file of the simulation and the stages. A game
 // recorded under one set of rules can only be played back under the same, so the Daily board keeps a board per
 // fingerprint (web/src/board.js, deploy/daily.js). A change to pictures, sound or screens leaves it as it is.
+const MADE_HERE = '@@terdmade@@';                                  // where the script names its build: filled in once the build is known
 const SIM = (() => {
   const hash = crypto.createHash('sha256');
   const files = ['web/src/sim', 'web/src/levels'].flatMap((dir) => fs.readdirSync(at(dir)).filter((f) => f.endsWith('.js')).sort().map((f) => dir + '/' + f));
@@ -66,8 +67,9 @@ const modules = (three) => ({
   name: 'terd-modules',
   setup(b) {
     b.onResolve({ filter: /^three(\/webgpu|\/tsl)?$/ }, () => three);
-    const virtual = { 'terd-assets': () => `export const META = ${JSON.stringify(META)};\n`, 'terd-audio': () => `export const MANIFEST = ${JSON.stringify(audioManifest)};\n`, 'terd-sim': () => `export const SIM = ${JSON.stringify(SIM)};\n` };
-    b.onResolve({ filter: /^terd-(assets|audio|sim)$/ }, (a) => ({ path: a.path, namespace: 'terd' }));
+    const virtual = { 'terd-assets': () => `export const META = ${JSON.stringify(META)};\n`, 'terd-audio': () => `export const MANIFEST = ${JSON.stringify(audioManifest)};\n`, 'terd-sim': () => `export const SIM = ${JSON.stringify(SIM)};\n`,
+      'terd-made': () => `export const MADE = ${JSON.stringify(MADE_HERE)};\n` };
+    b.onResolve({ filter: /^terd-(assets|audio|sim|made)$/ }, (a) => ({ path: a.path, namespace: 'terd' }));
     b.onLoad({ filter: /.*/, namespace: 'terd' }, (a) => ({ contents: virtual[a.path](), loader: 'js' }));
     b.onResolve({ filter: /\/render\/art\.js$/ }, (a) => (art3d ? { path: path.resolve(a.resolveDir, a.path.replace(/art\.js$/, 'art3d.js')) } : null));
     b.onResolve({ filter: /\/render\/(creatures|foes|world|world-extra|vfx)\.js$/ }, (a) => {
@@ -102,7 +104,12 @@ for (const n of ['logo', 'poop', 'potty_a', 'splat_runs']) put(`/*__PIC:${n}__*/
 const code = [['three.js', Buffer.byteLength(vendor)], ['app.js', Buffer.byteLength(app)]];
 // fill.js goes first: it may change the height of the page, and is best done before anything is laid out
 const fill = fs.readFileSync(at('web/fill.js'), 'utf8');
-const boot = fs.readFileSync(at('web/boot.js'), 'utf8').replace('/*__FILES__*/{ start: [] }', () => JSON.stringify(groups)).replace('/*__CODE__*/[]', () => JSON.stringify(single ? [] : code));
+// The page and the script are two files, and a browser can end up holding one from a release and the other from
+// the next. Each carries the name of the build it was made in (MADE): a hash of the script and of everything the
+// page is made from. The script compares the two before it touches the page (web/src/main.js).
+const made = (script) => crypto.createHash('sha256').update(script).update('\0').update(html).update('\0').update(fill).update('\0').update(fs.readFileSync(at('web/boot.js'))).digest('hex').slice(0, 12);
+const named = (script) => { if (script.split(MADE_HERE).length !== 2) throw new Error('the script should name its build in exactly one place'); return script.replace(MADE_HERE, made(script)); };
+const bootFor = (script) => fs.readFileSync(at('web/boot.js'), 'utf8').replace('/*__FILES__*/{ start: [] }', () => JSON.stringify(groups)).replace('/*__CODE__*/[]', () => JSON.stringify(single ? [] : code)).replace('/*__MADE__*/', made(script));
 
 if (single) {
   const whole = await bundle({ path: at('node_modules/three/build/three.webgpu.js') });
@@ -110,13 +117,16 @@ if (single) {
   for (const p of shipped) if (p.startsWith('art/')) inside[p] = b64(at('web/assets', p.slice(4)));
   for (const n of audioFiles) inside[`audio/${n}.mp3`] = b64(path.join(audioDir, n + '.mp3'));
   put('<!--__HINTS__-->\n', '');
+  const boot = bootFor(whole);
   put('<!--__BOOT__-->', `<script type="application/json" id="embedded">${JSON.stringify(inside)}</script>\n<script>\n${safe(fill)}</script>\n<script>\n${safe(boot)}</script>`);
-  put('<!--__SCRIPTS__-->', `<script type="module">\n${safe(whole)}\n</script>`);
+  put('<!--__SCRIPTS__-->', `<script type="module">\n${safe(named(whole))}\n</script>`);
   fs.writeFileSync(path.join(out, 'angry-terds.html'), html);
   console.log(`build/angry-terds.html ${kb(html.length)}`);
 } else {
   // the scripts are asked for in the head, so they travel together with the files boot.js fetches
   put('<!--__HINTS__-->', '<link rel="modulepreload" href="./three.js">\n<link rel="modulepreload" href="./app.js">');
+  const boot = bootFor(app);
+  app = named(app);
   put('<!--__BOOT__-->', `<script>\n${safe(fill)}</script>\n<script>\n${safe(boot)}</script>`);
   put('<!--__SCRIPTS__-->', '<script type="module" src="./app.js" onerror="terdBoot.stuck(\'The pipes are blocked. Check your connection.\', () => location.reload())"></script>');
   fs.writeFileSync(path.join(out, 'index.html'), html);

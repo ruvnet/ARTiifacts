@@ -29,6 +29,7 @@ import { askDecree, decreeStage, fair, kept, playerRecord, ruleLine, terms } fro
 import { createOffline, offlineWords } from './offline.js';
 import { createBoard, confirmRows, boardWords, withMine, sameThrows } from './board.js';
 import { SIM } from 'terd-sim';
+import { MADE } from 'terd-made';
 
 const TEST = !!globalThis.__TERD_TEST__;
 const KEY_AIM = { ArrowUp: [0.035, 0], ArrowDown: [-0.035, 0], ArrowRight: [0, 0.03], ArrowLeft: [0, -0.03] };
@@ -759,7 +760,7 @@ async function boot(hot) {
     .then(() => (TEST ? readyAll(Object.keys(loader.files).filter((name) => name !== 'start')) : null));
   const [physics, made] = await Promise.all([
     patiently(() => loader.core().then(loadCore)).then((c) => { step(0); return c; }),
-    createRenderer(stageEl, { prefer, toneMapped: ART.toneMapped }).then((m) => { step(1); return m; }),
+    createRenderer(stageEl, { prefer, toneMapped: ART.toneMapped }).then((m) => { step(1); return m; }, (e) => { throw Object.assign(new Error((e && e.message) || String(e)), { needs: 'graphics' }); }),
     art.then(() => step(2)),
   ]);
   core = physics; renderer = made.renderer; app.backend = made.backend;
@@ -890,18 +891,51 @@ async function fetchTheRest() {
   await quietly(readyAll(Object.keys(loader.files), true));
 }
 
+// The sheet that says the game did not start. It uses only what every release of the page has had (the sheet and
+// its two lines), and makes its own button if the page has none: the page may be an older one than this script.
+function sheet(message, detail, again) {
+  const box = document.getElementById('fatal'), msg = document.getElementById('fatal-msg'), more = document.getElementById('fatal-detail');
+  if (!box || !msg) return;
+  msg.textContent = message;
+  if (more) more.textContent = detail || '';
+  let button = document.getElementById('fatal-again');
+  if (again && !button && box.firstElementChild) { button = document.createElement('button'); button.id = 'fatal-again'; button.type = 'button'; button.textContent = 'LOAD IT AGAIN'; button.style.cssText = 'display:block;margin:18px auto 0;padding:10px 22px 12px;border:0;border-radius:999px;font:inherit'; box.firstElementChild.appendChild(button); }
+  if (button) { button.hidden = !again; button.onclick = again || null; }
+  box.hidden = false;
+}
+// The page and this script are two files, and a browser can end up holding one from a release and the other from
+// the next: a copy of either that it kept. Each names the build it was made in. If the names differ, nothing of
+// the game is started: this script would look for parts the page does not have (that is how a release once showed
+// "the game needs WebGL2" on a phone that lacked nothing). The page is loaded again, once; if the two still do not
+// match, the sheet says so and offers a fresh address, which no kept copy can answer.
+const MIXED = 'terds-mixed';
+class Mixed extends Error {}
+function mixedUp() {
+  let tried = true;
+  try { tried = sessionStorage.getItem(MIXED) === MADE; sessionStorage.setItem(MIXED, MADE); } catch (e) { /* no storage to remember the try in: do not go round in circles */ }
+  if (!tried) { location.reload(); return; }
+  loader.close();
+  sheet('Two versions of the game got mixed up in this browser. Loading it again sorts that out.', `page ${loader.made || 'unnamed'}, script ${MADE}`,
+    () => { const url = new URL(location.href); url.searchParams.set('fresh', MADE + '-' + Date.now().toString(36)); location.replace(url.href); });
+}
 function fail(e) {
+  if (e instanceof Mixed) { mixedUp(); throw e; }
   loader.close();
   const detail = String((e && e.message) || e);
-  try { (ui || createUI(handlers)).fatal('The game needs WebGL2 or WebGPU and WebAssembly. Try another browser or update this one.', detail); } catch (e2) { /* nothing more to do */ }
+  // Only say the browser lacks something when it does: the graphics device would not start, or there is no WebAssembly.
+  const needs = e && e.needs === 'graphics' ? 'The game needs WebGL2 or WebGPU, and this browser would not start either. Try another browser or update this one.'
+    : typeof WebAssembly !== 'object' ? 'The game needs WebAssembly, which this browser does not have. Try another browser or update this one.' : '';
+  sheet(needs || 'The game could not start. That is a fault in the game, not in your browser or your phone.', detail, needs ? null : () => location.reload());
   console.error('Angry Terds failed to start: ' + ((e && e.stack) || e));
   throw e;
 }
 
 for (const path of ['three.js', 'app.js']) loader.here(path);
 const hot = globalThis.claude && globalThis.claude.hot;
-const ready = (hot && hot.ready ? new Promise((resolve) => hot.ready((data) => resolve(data || {}))) : Promise.resolve((hot && hot.data) || {}))
-  .then(boot).catch(fail);
+const ready = (loader.made !== MADE ? Promise.reject(new Mixed(`page ${loader.made || 'unnamed'}, script ${MADE}`))
+  : (hot && hot.ready ? new Promise((resolve) => hot.ready((data) => resolve(data || {}))) : Promise.resolve((hot && hot.data) || {})).then(boot)
+    .then((value) => { try { sessionStorage.removeItem(MIXED); } catch (e) { /* nothing was remembered */ } return value; }))
+  .catch(fail);
 
 // Test hooks (see docs/CONTRACT.md section 6). In test mode nothing runs on its own: the test steps the clock.
 globalThis.__terd = {
