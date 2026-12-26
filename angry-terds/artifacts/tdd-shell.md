@@ -137,7 +137,14 @@ snow; two pairs of drains in the same colour; small islands drawn as plain block
 | after the independent review of the board, pass 13: `daily.test.mjs` (23), `board.test.mjs` (14), `tests/visual/board.mjs` (46) | six spellings of one game were taken as six rows (stars byte, numbers with spare bytes, a spare bit in the last letter); a throw added after the win, or a tap that did nothing, played back to the same score and got a tick; the page marked its own post as confirmed without playing it; two posts of the same throws at one instant gave "down" instead of "taken"; a full board was found by counting 2,000 rows |
 | `tests/visual/offline.mjs` (39): two tabs added, pass 12 | a second tab finds a new release and must not take it while the first plays; a tap in the second switches it; the first is told, keeps its game, and follows at its next title |
 | `worker.test.mjs` (13), `shell.test.mjs` (24), pass 12 | a failed write to KV answered 502 with the checked list in hand; an Endless seed above one billion came back as one billion, so a resumed run changed its stages |
+| `fill.test.mjs` (12): the fill script in a stand-in page with its own screen, insets, store and clock, pass 14 | written before the script was wired in. The stand-in's view has a height of its own, which is what made the scroll check testable: the same numbers with a view of 812 must end with the page back at its own height. Two tests came from asking what a real view might do that the stand-in did not: answer before it has shown anything, and call its resting place something other than 0 |
+| `tests/visual/fill.mjs` (58 with WebKit, 29 without): a page that is told an iPhone's numbers, pass 14 | the first look in WebKit showed the stars drawn there, so the test cannot show the fault the iPhone has; it checks that a star is a loaded picture and that no reference to the old symbol is left |
 
 Looking at the captures and the live pages found what no check did: storm water foam that looked like a net; the
 Coach's gold arc with nothing to say what it was (reported by the player as a "weird second line"); plain http not
 sent on to https on the new site.
+
+What no check here could find: the first screenshot from an iPhone showed a band below the page (iOS lays a Home
+Screen app's page out 62 points short) and no stars (an SVG reference to a shared image, which iPhones did not
+draw). Headless Chrome and WebKit's Linux build show neither. Both fixes went out untested on the device they are
+for; Settings now carries the numbers a screenshot needs to settle it.

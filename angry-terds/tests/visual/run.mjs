@@ -372,7 +372,7 @@ try {
     await frame(40); await shot('win-celebration');
     await frame(110); await page.waitForTimeout(500); await frame(120); await page.waitForTimeout(800);
     await shot('win-sheet');
-    check('three stars shown for a three star win', (await page.locator('#rating svg.on').count()) === (s.result ? s.result.stars : -1));
+    check('three stars shown for a three star win', (await page.locator('#rating .star.on').count()) === (s.result ? s.result.stars : -1));
     check('result sheet shown', await page.isVisible('#result'));
     check('progress saved', s.result && s.result.won ? (await state()).saveStars[0] >= 1 && (await state()).unlocked >= 2 : true);
     check('winning a level offers its Remix', await page.isVisible('#btn-more') && (await page.textContent('#btn-more-label')).trim() === 'TRY THE REMIX');
@@ -797,7 +797,7 @@ try {
     await T(() => window.__terd.replay(window.__terd.solution())); await settle();
     check('after the Remix the Twist is offered, or the next level', (await page.textContent('#btn-more-label')).trim() === 'TRY THE TWIST' && (await page.textContent('#btn-next-label')).trim() === 'LEVEL 2'); await shot('remix-sheet');
     await page.click('#btn-result-levels'); await frame(2); await page.waitForTimeout(500);
-    check('the map opens on the Remix tab', (await page.getAttribute('#tab-1', 'aria-selected')) === 'true' && (await page.locator('#node-0 .stars svg.on').count()) >= 2); await shot('map-remix');
+    check('the map opens on the Remix tab', (await page.getAttribute('#tab-1', 'aria-selected')) === 'true' && (await page.locator('#node-0 .stars .star.on').count()) >= 2); await shot('map-remix');
     await page.click('#tab-2'); await page.waitForTimeout(300);
     check('the Twist tab says what the Twist is', (await page.textContent('#map-note')).startsWith('Moon Flush') && await page.isDisabled('#node-3')); await shot('map-twist');
     await page.click('#btn-map-play'); s = await frame(3);

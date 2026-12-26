@@ -489,3 +489,27 @@ On the site only. Inside Claude `createBoard` returns null, `__terd.board()` is 
 - **Site build:** `site/_worker/worker.js` and `daily.js` are the Worker's modules; `files.json` names them in
   `worker`, the main module first. A device does not store them.
 
+## 17. The height of the page on an iPhone; stars (ADR-033)
+
+- **`web/fill.js`** is a plain script, inlined by `tools/build.mjs` before `web/boot.js`. It sets
+  `globalThis.terdFill = { fillFor, check, state, say, onchange }`.
+  - `fillFor({ standalone, sw, sh, iw, ih, top, bottom, atTop })` gives `{ gap, full, why }`. `gap` 0 leaves the page
+    alone and `why` says why: `tab`, `window`, `fits`, `odd`, `edge`, `bar`, `end`. Otherwise `why` is `short` and
+    the page should be `full` CSS pixels tall, `gap` more than it is.
+  - `state()` gives `{ on, gap, full, why, sure, seen }`: `sure` once the taller page was found not to scroll, `why`
+    is `scrolls` after one that did, `seen` is what was measured. `say()` is the line Settings shows.
+    `onchange(state)` is called when any of it changes.
+  - The scroll question is asked when the page is made taller, again 400 ms after `load` and 2 s after the script
+    ran, and never during play. The page is scrolled back only if the question moved it.
+  - It keeps `angry-terds-top` = `1` on the device once the app was seen lying under the status bar.
+- **Styles.** `--edge-t`, `--edge-r`, `--edge-b`, `--edge-l` are the insets as the system gives them. `--safe-t` and
+  the other three are what the layout keeps clear of; they are the same except in `html.fill`, where `--safe-b` is
+  the larger of `--edge-b` and `--fill-gap`. In `html.fill` the document, `#app` and `#loader` are `--fill-h` tall,
+  and the page's own background is `--foot`: the colour at the foot of what is on screen. `data-world` on the root
+  element names the world on screen (`ui.setWorld`).
+- **Rule for anything placed at the bottom:** use `--safe-b`, never `env(safe-area-inset-bottom)` or `--edge-b`.
+  That is what keeps it out of a part of the screen iOS may not draw.
+- **A star** is `<img class="star">` with the sprite `star` as its source, lit by the class `on`. Rows of three are
+  made by `STARS(n)` in `web/src/ui/ui.js`. There is no `#i-star` symbol.
+- **Settings** has `#screen-info`: `ui.setScreen(words)`, on the site only: `terdFill.say()` and the build's name.
+

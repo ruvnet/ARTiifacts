@@ -100,6 +100,8 @@ const safe = (js) => js.replace(/<\/script/gi, '<\\/script');
 put('/*__FONTS__*/', [font('Titan One', 400, '@fontsource/titan-one/files/titan-one-latin-400-normal.woff2'), font('Baloo 2', 700, '@fontsource/baloo-2/files/baloo-2-latin-700-normal.woff2')].join('\n'));
 for (const n of ['logo', 'poop', 'potty_a', 'splat_runs']) put(`/*__PIC:${n}__*/`, 'data:image/webp;base64,' + b64(at('web/assets', n + '.webp')));
 const code = [['three.js', Buffer.byteLength(vendor)], ['app.js', Buffer.byteLength(app)]];
+// fill.js goes first: it may change the height of the page, and is best done before anything is laid out
+const fill = fs.readFileSync(at('web/fill.js'), 'utf8');
 const boot = fs.readFileSync(at('web/boot.js'), 'utf8').replace('/*__FILES__*/{ start: [] }', () => JSON.stringify(groups)).replace('/*__CODE__*/[]', () => JSON.stringify(single ? [] : code));
 
 if (single) {
@@ -108,14 +110,14 @@ if (single) {
   for (const p of shipped) if (p.startsWith('art/')) inside[p] = b64(at('web/assets', p.slice(4)));
   for (const n of audioFiles) inside[`audio/${n}.mp3`] = b64(path.join(audioDir, n + '.mp3'));
   put('<!--__HINTS__-->\n', '');
-  put('<!--__BOOT__-->', `<script type="application/json" id="embedded">${JSON.stringify(inside)}</script>\n<script>\n${safe(boot)}</script>`);
+  put('<!--__BOOT__-->', `<script type="application/json" id="embedded">${JSON.stringify(inside)}</script>\n<script>\n${safe(fill)}</script>\n<script>\n${safe(boot)}</script>`);
   put('<!--__SCRIPTS__-->', `<script type="module">\n${safe(whole)}\n</script>`);
   fs.writeFileSync(path.join(out, 'angry-terds.html'), html);
   console.log(`build/angry-terds.html ${kb(html.length)}`);
 } else {
   // the scripts are asked for in the head, so they travel together with the files boot.js fetches
   put('<!--__HINTS__-->', '<link rel="modulepreload" href="./three.js">\n<link rel="modulepreload" href="./app.js">');
-  put('<!--__BOOT__-->', `<script>\n${safe(boot)}</script>`);
+  put('<!--__BOOT__-->', `<script>\n${safe(fill)}</script>\n<script>\n${safe(boot)}</script>`);
   put('<!--__SCRIPTS__-->', '<script type="module" src="./app.js" onerror="terdBoot.stuck(\'The pipes are blocked. Check your connection.\', () => location.reload())"></script>');
   fs.writeFileSync(path.join(out, 'index.html'), html);
   fs.writeFileSync(path.join(out, 'app.js'), app);

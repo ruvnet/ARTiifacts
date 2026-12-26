@@ -85,6 +85,7 @@ node tools/site.mjs                       # -> site/ from dist/: offline play, m
 node tests/visual/offline.mjs             # the site behind its Worker: store, play with no connection, update, a damaged file
 node tools/site-check.mjs https://terds.ruv.io   # every file of the live site against site/
 node tests/visual/frames.mjs              # the title at 20 frame sizes, from a 240 x 160 thumbnail to a desktop
+node tests/visual/fill.mjs                # an iPhone Home Screen app whose page iOS made short: filled, controls clear, stars as pictures
 node tools/load-time.mjs dist --net 4g    # first paint, PLAY ready and bytes on a throttled connection
 node tests/visual/loading.mjs             # the loading screen, the loading order, files that fail
 node tools/audio/render.mjs --pulse <copy of Pulse's public modules>   # optional: re-render web/audio
@@ -94,7 +95,8 @@ node tests/visual/run.mjs --tag landscape-webgpu --w 844 --h 390 --backend webgp
 ```
 
 Requires Rust with the `wasm32-unknown-unknown` target, Node 22 and Chrome (path in `CHROME`, default
-`/usr/bin/google-chrome`) for the visual checks.
+`/usr/bin/google-chrome`) for the visual checks. `tests/visual/fill.mjs` also runs in WebKit, the engine of
+iPhones, where a build is installed (`npx playwright-core install webkit`); without one it runs in Chrome only.
 
 ### Re-cutting the sprites (optional, the cut sprites are checked in under web/assets)
 
@@ -145,7 +147,13 @@ Vibration (where the device has it) can be switched off in Settings.
 - Sprites are as sharp as the paintings: small pieces (blocks, toilets) soften on large screens.
 - The animal and toilet voices are synthesized (tools/audio/throat.mjs), not recordings.
 - The living title is drawn on upright screens only; wide screens show the still painting.
-- Tested in headless Chrome on a software GPU (WebGL2 and WebGPU), in desktop Chrome, and in the artifact viewer; not on a phone.
+- Tested in headless Chrome on a software GPU (WebGL2 and WebGPU), in desktop Chrome, in WebKit's Linux build (one
+  suite) and in the artifact viewer; not on a phone. The one screenshot from an iPhone so far showed two faults that
+  none of those show.
+- On an iPhone, iOS can lay a Home Screen app's page out shorter than the screen (WebKit bug 313800), which leaves a
+  band at the bottom. The page then makes itself as tall as the screen and keeps its controls out of the added part
+  (docs/adr/ADR-033). Whether iOS draws there is not confirmed; if it does not, the band stays, in the colour of the
+  scene above it. Settings on the site shows what the phone measures.
 - The audio mix was checked by analysis only, not by ear.
 - A pasted level code is checked by replaying its proof in one go: a long or hostile one can hold the page for a second or two.
 - Offline play was tested in headless Chrome and in desktop Chrome, not on a phone. Safari may clear a site that is not

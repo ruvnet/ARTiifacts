@@ -36,8 +36,11 @@
   --cream: #fff3d9; --gold: #ffcf33; --gold-deep: #c77d00; --sky: #49d0ee; --brown: #7a4321;
   --font-display: 'Titan One', 'Arial Rounded MT Bold', 'Trebuchet MS', system-ui, sans-serif;
   --font-body: 'Baloo 2', 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
-  --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
-  --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px);
+  /* the insets as the system gives them, and the ones the layout keeps clear of (they differ in html.fill, below) */
+  --edge-t: env(safe-area-inset-top, 0px); --edge-b: env(safe-area-inset-bottom, 0px);
+  --edge-l: env(safe-area-inset-left, 0px); --edge-r: env(safe-area-inset-right, 0px);
+  --safe-t: var(--edge-t); --safe-b: var(--edge-b); --safe-l: var(--edge-l); --safe-r: var(--edge-r);
+  --foot: #2cc3c7;                 /* the colour at the foot of what is on screen: the title's water unless html.fill says otherwise */
   color-scheme: light;
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -47,6 +50,22 @@ body { background: var(--sky); color: var(--purple-deep); font-family: var(--fon
 button { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 #app { position: fixed; inset: 0; overflow: hidden; background: linear-gradient(#49d0ee, #b8f1f4 52%, #22c7d6 52.2%, #0f8f9a); }
+/* An iPhone Home Screen app whose page iOS made shorter than the screen (web/fill.js sets the class and the two
+   sizes). The document becomes as tall as the screen and the game covers all of it. The added part counts as the
+   bottom inset, so every control stays where it could be seen before. The page's own colour is what shows where
+   iOS draws nothing: the foot of whatever is on screen, not the sky. */
+html.fill, html.fill body { height: var(--fill-h); }
+html.fill { --safe-b: max(var(--edge-b), var(--fill-gap)); }
+html.fill #app, html.fill #loader { position: absolute; inset: 0 auto auto 0; width: 100%; height: var(--fill-h); }
+html.fill body { background: var(--foot); }
+html.fill:has(#levels:not([hidden])) { --foot: #258096; }
+html.fill:has(#hud:not([hidden])) { --foot: #2e5f77; }
+html.fill[data-world="1"]:has(#hud:not([hidden])) { --foot: #7a5f74; }
+html.fill[data-world="2"]:has(#hud:not([hidden])) { --foot: #474f63; }
+html.fill[data-world="3"]:has(#hud:not([hidden])) { --foot: #774a39; }
+html.fill[data-world="4"]:has(#hud:not([hidden])) { --foot: #28263f; }
+html.fill:has(#editor:not([hidden])) { --foot: #303e5c; }
+html.fill:has(.modal:not([hidden])) body { background: color-mix(in srgb, var(--foot) 50%, #2f1233); }
 #stage { position: absolute; inset: 0; touch-action: none; }
 .stage-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
 #flash { position: absolute; inset: 0; pointer-events: none; background: #fff; opacity: 0; }
@@ -132,7 +151,7 @@ svg.ico { width: 1em; height: 1em; display: block; fill: var(--cream); stroke: v
 // It names the build, starts the service worker that keeps the game for offline play (sw.js), and, when a newer
 // release was fetched during an earlier visit, switches to it now, before the game has started.
 (() => {
-  const site = globalThis.terdSite = { build: 'c600acafb437', sizes: {"app.js":535612,"art/banner.webp":6246,"art/boar_body.webp":23416,"art/boar_lids.webp":2472,"art/boar_part.webp":8394,"art/boar_tail0.webp":7206,"art/boar_tail1.webp":7782,"art/bowl.webp":2332,"art/btn_back.webp":3900,"art/btn_gear.webp":7302,"art/btn_map.webp":7698,"art/btn_pause.webp":4340,"art/btn_play.webp":20524,"art/btn_trophy.webp":6876,"art/bucket.webp":4628,"art/buoy.webp":1584,"art/cabin.webp":55446,"art/chain.webp":2636,"art/cliff_0.webp":41616,"art/cliff_1.webp":18856,"art/cliff_2.webp":38728,"art/cliff_3.webp":30614,"art/cliff_4.webp":41928,"art/cloud_a.webp":1910,"art/cloud_dark.webp":5578,"art/cracks_1.webp":1518,"art/cracks_2.webp":1980,"art/crate.webp":2224,"art/drain_rim.webp":7578,"art/drain_swirl.webp":6410,"art/dung.webp":4110,"art/flame.webp":2580,"art/gate.webp":14116,"art/ice.webp":1514,"art/ice_pillar.webp":4612,"art/ice_tall.webp":1924,"art/isle_0.webp":40198,"art/isle_1.webp":18420,"art/isle_2.webp":49326,"art/isle_3.webp":38412,"art/isle_4.webp":40138,"art/jet_0.webp":1576,"art/jet_2.webp":1738,"art/jet_3.webp":2498,"art/jet_4.webp":1384,"art/king.webp":35702,"art/liquid_0.webp":5832,"art/liquid_1.webp":5502,"art/liquid_2.webp":5366,"art/liquid_3.webp":1186,"art/liquid_4.webp":2718,"art/llama_body.webp":19664,"art/llama_part.webp":18414,"art/llama_tail0.webp":13272,"art/llama_tail1.webp":8712,"art/logo.webp":39760,"art/monkey_body.webp":23096,"art/monkey_head.webp":5276,"art/monkey_lids.webp":2902,"art/monkey_part.webp":8788,"art/monkey_tail0.webp":7220,"art/pad.webp":4888,"art/pie.webp":5090,"art/plank.webp":1288,"art/plate_0.webp":106620,"art/plate_1.webp":141986,"art/plate_2.webp":158112,"art/plate_3.webp":144654,"art/plate_4.webp":78940,"art/poop.webp":5870,"art/poop_ring.webp":4550,"art/post.webp":1094,"art/potty_a.webp":4490,"art/potty_a_lids.webp":1398,"art/potty_b.webp":4286,"art/potty_b_lids.webp":1428,"art/potty_c.webp":4358,"art/potty_c_lids.webp":1424,"art/puff.webp":672,"art/puke.webp":2714,"art/raccoon_body.webp":34772,"art/raccoon_lids.webp":2230,"art/raccoon_part.webp":9428,"art/raccoon_tail0.webp":13858,"art/rollo.webp":4162,"art/runs.webp":5702,"art/shard_a.webp":868,"art/shard_b.webp":666,"art/shard_c.webp":800,"art/shard_d.webp":532,"art/spit.webp":1384,"art/splat_puke.webp":4458,"art/splat_runs.webp":4740,"art/splat_spit.webp":3660,"art/spritz.webp":4318,"art/star.webp":1474,"art/stone.webp":2260,"art/strip_0.webp":22584,"art/strip_1.webp":9922,"art/strip_2.webp":31018,"art/strip_3.webp":14184,"art/strip_4.webp":23248,"art/tile_blank_off.webp":4602,"art/tile_blank_on.webp":5248,"art/tile_poop_off.webp":11472,"art/tile_poop_on.webp":11260,"art/tile_puke_off.webp":11216,"art/tile_puke_on.webp":10476,"art/tile_runs_off.webp":10696,"art/tile_runs_on.webp":10668,"art/tile_spit_off.webp":10052,"art/tile_spit_on.webp":10564,"art/title_bg.webp":272994,"art/tnt.webp":3356,"art/wheel.webp":65560,"art/wheel_hub.webp":6916,"art/wheel_leg.webp":10148,"audio/boss.mp3":319470,"audio/sfx.mp3":845106,"audio/title.mp3":398464,"audio/world0.mp3":434827,"audio/world1.mp3":468681,"audio/world2.mp3":373700,"audio/world3.mp3":357086,"audio/world4.mp3":337024,"core.wasm":981823,"icons/apple-touch-icon.png":27773,"icons/icon-192.png":31037,"icons/icon-512.png":139944,"icons/maskable-192.png":25129,"icons/maskable-512.png":108711,"index.html":213190,"manifest.webmanifest":959,"og.jpg":236206,"three.js":827478}, reg: null, waiting: false, started: false, stale: false };
+  const site = globalThis.terdSite = { build: '8b73915d292c', sizes: {"app.js":536248,"art/banner.webp":6246,"art/boar_body.webp":23416,"art/boar_lids.webp":2472,"art/boar_part.webp":8394,"art/boar_tail0.webp":7206,"art/boar_tail1.webp":7782,"art/bowl.webp":2332,"art/btn_back.webp":3900,"art/btn_gear.webp":7302,"art/btn_map.webp":7698,"art/btn_pause.webp":4340,"art/btn_play.webp":20524,"art/btn_trophy.webp":6876,"art/bucket.webp":4628,"art/buoy.webp":1584,"art/cabin.webp":55446,"art/chain.webp":2636,"art/cliff_0.webp":41616,"art/cliff_1.webp":18856,"art/cliff_2.webp":38728,"art/cliff_3.webp":30614,"art/cliff_4.webp":41928,"art/cloud_a.webp":1910,"art/cloud_dark.webp":5578,"art/cracks_1.webp":1518,"art/cracks_2.webp":1980,"art/crate.webp":2224,"art/drain_rim.webp":7578,"art/drain_swirl.webp":6410,"art/dung.webp":4110,"art/flame.webp":2580,"art/gate.webp":14116,"art/ice.webp":1514,"art/ice_pillar.webp":4612,"art/ice_tall.webp":1924,"art/isle_0.webp":40198,"art/isle_1.webp":18420,"art/isle_2.webp":49326,"art/isle_3.webp":38412,"art/isle_4.webp":40138,"art/jet_0.webp":1576,"art/jet_2.webp":1738,"art/jet_3.webp":2498,"art/jet_4.webp":1384,"art/king.webp":35702,"art/liquid_0.webp":5832,"art/liquid_1.webp":5502,"art/liquid_2.webp":5366,"art/liquid_3.webp":1186,"art/liquid_4.webp":2718,"art/llama_body.webp":19664,"art/llama_part.webp":18414,"art/llama_tail0.webp":13272,"art/llama_tail1.webp":8712,"art/logo.webp":39760,"art/monkey_body.webp":23096,"art/monkey_head.webp":5276,"art/monkey_lids.webp":2902,"art/monkey_part.webp":8788,"art/monkey_tail0.webp":7220,"art/pad.webp":4888,"art/pie.webp":5090,"art/plank.webp":1288,"art/plate_0.webp":106620,"art/plate_1.webp":141986,"art/plate_2.webp":158112,"art/plate_3.webp":144654,"art/plate_4.webp":78940,"art/poop.webp":5870,"art/poop_ring.webp":4550,"art/post.webp":1094,"art/potty_a.webp":4490,"art/potty_a_lids.webp":1398,"art/potty_b.webp":4286,"art/potty_b_lids.webp":1428,"art/potty_c.webp":4358,"art/potty_c_lids.webp":1424,"art/puff.webp":672,"art/puke.webp":2714,"art/raccoon_body.webp":34772,"art/raccoon_lids.webp":2230,"art/raccoon_part.webp":9428,"art/raccoon_tail0.webp":13858,"art/rollo.webp":4162,"art/runs.webp":5702,"art/shard_a.webp":868,"art/shard_b.webp":666,"art/shard_c.webp":800,"art/shard_d.webp":532,"art/spit.webp":1384,"art/splat_puke.webp":4458,"art/splat_runs.webp":4740,"art/splat_spit.webp":3660,"art/spritz.webp":4318,"art/star.webp":1474,"art/stone.webp":2260,"art/strip_0.webp":22584,"art/strip_1.webp":9922,"art/strip_2.webp":31018,"art/strip_3.webp":14184,"art/strip_4.webp":23248,"art/tile_blank_off.webp":4602,"art/tile_blank_on.webp":5248,"art/tile_poop_off.webp":11472,"art/tile_poop_on.webp":11260,"art/tile_puke_off.webp":11216,"art/tile_puke_on.webp":10476,"art/tile_runs_off.webp":10696,"art/tile_runs_on.webp":10668,"art/tile_spit_off.webp":10052,"art/tile_spit_on.webp":10564,"art/title_bg.webp":272994,"art/tnt.webp":3356,"art/wheel.webp":65560,"art/wheel_hub.webp":6916,"art/wheel_leg.webp":10148,"audio/boss.mp3":319470,"audio/sfx.mp3":845106,"audio/title.mp3":398464,"audio/world0.mp3":434827,"audio/world1.mp3":468681,"audio/world2.mp3":373700,"audio/world3.mp3":357086,"audio/world4.mp3":337024,"core.wasm":981823,"icons/apple-touch-icon.png":27773,"icons/icon-192.png":31037,"icons/icon-512.png":139944,"icons/maskable-192.png":25129,"icons/maskable-512.png":108711,"index.html":224227,"manifest.webmanifest":959,"og.jpg":236206,"three.js":827478}, reg: null, waiting: false, started: false, stale: false };
   const sw = navigator.serviceWorker;
   if (!sw || !globalThis.isSecureContext) return;
   const once = (key) => { try { if (sessionStorage.getItem(key)) return false; sessionStorage.setItem(key, '1'); return true; } catch { return false; } };
@@ -174,12 +193,151 @@ svg.ico { width: 1em; height: 1em; display: block; fill: var(--cream); stroke: v
 })();
 </script>
 <script>
+// The page's first script of its own, before boot.js. Plain script, inlined into index.html by tools/build.mjs.
+//
+// An iPhone can give a Home Screen app a page that is shorter than the screen. iOS sizes the page as if the status
+// bar took room at the top, then draws the page under the status bar anyway, so as many points are left over at the
+// bottom: a flat band in the page's background colour (WebKit bug 313800; launched sideways, bug 336512). Nothing
+// sized from the page reaches the band: 100%, 100vh, 100dvh and position: fixed with inset 0 all end above it.
+//
+// What this script does about it. When the page is short by exactly the status bar it lies under, and it reaches the
+// bottom edge of the screen (the home indicator's inset says so), the document is made as tall as the screen and the
+// game is laid out over all of it (html.fill in the page's styles). Controls keep out of the added part: it counts
+// as the bottom inset. So if iOS will not draw there after all, nothing is lost: what shows is what showed before.
+// One more check: a page that fills its view cannot be scrolled. If the taller page scrolls, the view is not as
+// tall as the screen, something was added below what can be seen, and the page goes back to its own height.
+//
+// None of this could be tried on an iPhone before it shipped. Settings shows what it measured (say()).
+(() => {
+  const win = globalThis, doc = win.document, root = doc.documentElement, nav = win.navigator || {};
+  const TOP = 'angry-terds-top';                    // kept on the device once this app has been seen lying under the status bar
+  const WHY = { tab: 'a browser tab', window: 'a window narrower than the screen', fits: 'the page fits', odd: 'the page is far too short', edge: 'the page stops above the bottom edge',
+    bar: 'the page is not under the status bar', end: 'which end is short is not known yet', scrolls: 'the page scrolls when made taller', short: 'filled' };
+
+  /**
+   * What to do with a screen like this. Sizes are CSS pixels: the screen (sw, sh: an iPhone reports the upright
+   * numbers either way up), the page (iw, ih) and the insets at the page's top and bottom edges. `atTop`: this app
+   * was seen lying under the status bar before, so a short page sits at the top of the screen sideways too.
+   * Returns { gap, full, why }: gap 0 leaves the page alone; otherwise the page should be `full` tall, `gap` more.
+   */
+  function fillFor({ standalone, sw, sh, iw, ih, top, bottom, atTop }) {
+    const no = (why) => ({ gap: 0, full: 0, why });
+    if (!standalone) return no('tab');
+    const long = Math.max(sw, sh), across = Math.min(sw, sh);
+    const upright = Math.abs(iw - across) <= 1, sideways = Math.abs(iw - long) <= 1;
+    if (upright === sideways) return no('window');
+    const full = upright ? long : across, gap = Math.round(full - ih);
+    if (gap < 12) return no('fits');
+    if (gap > 140) return no('odd');
+    if (!(bottom > 0)) return no('edge');
+    if (upright ? Math.abs(gap - top) > 2 : !atTop) return no(upright ? 'bar' : 'end');
+    return { gap, full, why: 'short' };
+  }
+
+  const state = { on: false, gap: 0, full: 0, why: 'tab', sure: false, seen: null };
+  const refused = new Set();
+  let probe = null, testing = 0, runs = 0, rest = 0, last = null;      // rest: where the page sits when nothing has moved it
+
+  // The insets as the system gives them (--edge-*, see the page's styles), read off a box nobody sees.
+  function edges() {
+    if (!probe) {
+      probe = doc.createElement('div');
+      probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:var(--edge-t,0px) var(--edge-r,0px) var(--edge-b,0px) var(--edge-l,0px)';
+      (doc.body || root).appendChild(probe);
+    }
+    const c = win.getComputedStyle(probe), n = (v) => parseFloat(v) || 0;
+    return { top: n(c.paddingTop), right: n(c.paddingRight), bottom: n(c.paddingBottom), left: n(c.paddingLeft) };
+  }
+  const kept = () => { try { return win.localStorage.getItem(TOP) === '1'; } catch { return false; } };
+  const keep = () => { try { win.localStorage.setItem(TOP, '1'); } catch { /* private mode: it is learned again next time */ } };
+  function read() {
+    const s = win.screen || {}, e = edges();
+    return { standalone: nav.standalone === true, sw: s.width || 0, sh: s.height || 0, iw: win.innerWidth || 0, ih: win.innerHeight || 0, ...e, atTop: kept() };
+  }
+  const scrolled = () => Math.max(win.scrollY || 0, root.scrollTop || 0, doc.body ? doc.body.scrollTop || 0 : 0, win.visualViewport ? win.visualViewport.pageTop || 0 : 0);
+  const typing = () => { const a = doc.activeElement; return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable === true); };
+
+  function set(want, why) {
+    const on = want.gap > 0, changed = state.on !== on || state.gap !== want.gap || state.why !== why;
+    if (on) { root.style.setProperty('--fill-h', want.full + 'px'); root.style.setProperty('--fill-gap', want.gap + 'px'); }
+    else { root.style.removeProperty('--fill-h'); root.style.removeProperty('--fill-gap'); }
+    root.classList.toggle('fill', on);
+    state.on = on; state.gap = want.gap; state.full = want.full; state.why = why;
+    if (!on) state.sure = false;
+    if (changed && typeof api.onchange === 'function') api.onchange(api.state());
+  }
+  // Can the taller page be scrolled? Asked a moment after it was made taller: the answer comes from the view itself.
+  // The page is only ever moved back if the question moved it. Where it rests is not assumed to be called 0.
+  function test(key, upright) {
+    if (testing) return;
+    const run = ++runs;
+    testing = run;
+    rest = scrolled();
+    win.scrollTo(0, rest + state.gap);
+    win.setTimeout(() => {
+      if (testing !== run) return;
+      const moved = scrolled() - rest;
+      testing = 0;
+      if (moved > 1) win.scrollTo(0, rest);
+      if (!state.on) return;
+      if (moved > 1) { refused.add(key); set({ gap: 0, full: 0 }, 'scrolls'); return; }
+      const news = !state.sure;
+      state.sure = true;
+      if (upright) keep();
+      if (news && typeof api.onchange === 'function') api.onchange(api.state());
+    }, 260);
+  }
+  function check() {
+    const m = read(), want = fillFor(m), key = m.iw + 'x' + m.ih + '+' + want.gap;
+    state.seen = m;
+    if (want.gap && refused.has(key)) { set({ gap: 0, full: 0 }, 'scrolls'); return; }
+    if (want.gap && state.on && state.gap === want.gap && state.full === want.full) return;
+    set(want, want.why);
+    last = want.gap ? { key, upright: m.iw < m.ih } : null;
+    if (last) test(last.key, last.upright);
+  }
+  // The first answer can come before the page has been shown at all, when a view has nothing to scroll yet. Asked
+  // again once it has: costs nothing where the page fills its view, and catches the view that does not.
+  const again = () => { if (state.on && last) test(last.key, last.upright); };
+  // Sizes settle a little after the event that announces them, and after coming back from another app with no event at all.
+  let timer = 0;
+  const soon = () => { check(); win.clearTimeout(timer); timer = win.setTimeout(check, 380); };
+
+  const api = win.terdFill = {
+    fillFor, check,
+    /** For whoever shows it or tests it: is the page filled, by how much, why or why not, and what was measured. */
+    state: () => ({ on: state.on, gap: state.gap, full: state.full, why: state.why, sure: state.sure, seen: state.seen ? { ...state.seen } : null }),
+    /** One line for Settings: what the screen and the page measure, and what was done about it. */
+    say() {
+      const m = state.seen;
+      if (!m) return '';
+      const end = state.on ? `filled ${state.gap} more${state.sure ? '' : ' (checking)'}` : WHY[state.why] || state.why;
+      return `Screen ${m.sw} x ${m.sh}, page ${m.iw} x ${m.ih}, edges ${[m.top, m.right, m.bottom, m.left].map((v) => Math.round(v)).join(' ')}. ${m.standalone ? 'Home Screen app' : 'Browser'}: ${end}.${rest ? ` Rests at ${Math.round(rest)}.` : ''}`;
+    },
+    onchange: null,
+  };
+
+  for (const type of ['resize', 'orientationchange', 'pageshow', 'load', 'focus']) win.addEventListener(type, soon);
+  doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'visible') soon(); });
+  if (win.visualViewport) win.visualViewport.addEventListener('resize', soon);
+  // A filled page has nowhere to scroll to. If something moves it anyway (a text field coming into view), it goes
+  // back once nobody is typing.
+  const pin = () => { if (state.on && !testing && !typing() && Math.abs(scrolled() - rest) > 0.5) win.scrollTo(0, rest); };
+  win.addEventListener('scroll', pin, { passive: true });
+  doc.addEventListener('focusout', () => win.setTimeout(pin, 150));
+  check();
+  for (const ms of [300, 1200, 3000]) win.setTimeout(check, ms);
+  win.addEventListener('load', () => win.setTimeout(again, 400));
+  win.setTimeout(again, 2000);
+})();
+</script>
+<script>
 // The first script of the page. It runs before anything else has arrived: it starts every download at once, counts the
 // bytes, and drives the loading screen. The game (app.js) asks it for files through `terdBoot`.
 // Plain script, inlined into index.html by tools/build.mjs, which also fills in FILES: group name -> [path, bytes] rows.
 (() => {
   const FILES = {"start":[["core.wasm",981823],["art/poop.webp",5870],["art/runs.webp",5702],["art/puke.webp",2714],["art/spit.webp",1384],["art/splat_runs.webp",4740],["art/splat_puke.webp",4458],["art/splat_spit.webp",3660],["art/puff.webp",672],["art/cracks_1.webp",1518],["art/cracks_2.webp",1980],["art/shard_a.webp",868],["art/shard_b.webp",666],["art/shard_c.webp",800],["art/shard_d.webp",532],["art/flame.webp",2580],["art/btn_pause.webp",4340],["art/btn_back.webp",3900],["art/star.webp",1474],["art/logo.webp",39760],["art/btn_play.webp",20524],["art/btn_trophy.webp",6876],["art/btn_map.webp",7698],["art/btn_gear.webp",7302],["art/title_bg.webp",272994],["art/monkey_head.webp",5276]],"w0":[["art/strip_0.webp",22584],["art/liquid_0.webp",5832],["art/plate_0.webp",106620],["art/cliff_0.webp",41616],["art/isle_0.webp",40198],["art/potty_a.webp",4490],["art/potty_b.webp",4286],["art/potty_c.webp",4358],["art/potty_a_lids.webp",1398],["art/potty_b_lids.webp",1428],["art/potty_c_lids.webp",1424],["art/rollo.webp",4162],["art/crate.webp",2224],["art/plank.webp",1288],["art/post.webp",1094],["art/ice.webp",1514],["art/ice_tall.webp",1924],["art/stone.webp",2260],["art/spritz.webp",4318],["art/ice_pillar.webp",4612],["art/tnt.webp",3356],["art/poop_ring.webp",4550],["art/cloud_a.webp",1910]],"w1":[["art/strip_1.webp",9922],["art/liquid_1.webp",5502],["art/plate_1.webp",141986],["art/cliff_1.webp",18856],["art/isle_1.webp",18420],["art/potty_a.webp",4490],["art/potty_b.webp",4286],["art/potty_c.webp",4358],["art/potty_a_lids.webp",1398],["art/potty_b_lids.webp",1428],["art/potty_c_lids.webp",1424],["art/rollo.webp",4162],["art/crate.webp",2224],["art/plank.webp",1288],["art/post.webp",1094],["art/ice.webp",1514],["art/ice_tall.webp",1924],["art/stone.webp",2260],["art/spritz.webp",4318],["art/ice_pillar.webp",4612],["art/tnt.webp",3356],["art/poop_ring.webp",4550],["art/cabin.webp",55446]],"w2":[["art/strip_2.webp",31018],["art/liquid_2.webp",5366],["art/plate_2.webp",158112],["art/cliff_2.webp",38728],["art/isle_2.webp",49326],["art/potty_a.webp",4490],["art/potty_b.webp",4286],["art/potty_c.webp",4358],["art/potty_a_lids.webp",1398],["art/potty_b_lids.webp",1428],["art/potty_c_lids.webp",1424],["art/rollo.webp",4162],["art/crate.webp",2224],["art/plank.webp",1288],["art/post.webp",1094],["art/ice.webp",1514],["art/ice_tall.webp",1924],["art/stone.webp",2260],["art/spritz.webp",4318],["art/ice_pillar.webp",4612],["art/tnt.webp",3356],["art/poop_ring.webp",4550],["art/wheel.webp",65560],["art/wheel_hub.webp",6916],["art/wheel_leg.webp",10148]],"w3":[["art/strip_3.webp",14184],["art/liquid_3.webp",1186],["art/plate_3.webp",144654],["art/cliff_3.webp",30614],["art/isle_3.webp",38412],["art/potty_a.webp",4490],["art/potty_b.webp",4286],["art/potty_c.webp",4358],["art/potty_a_lids.webp",1398],["art/potty_b_lids.webp",1428],["art/potty_c_lids.webp",1424],["art/rollo.webp",4162],["art/crate.webp",2224],["art/plank.webp",1288],["art/post.webp",1094],["art/ice.webp",1514],["art/ice_tall.webp",1924],["art/stone.webp",2260],["art/spritz.webp",4318],["art/ice_pillar.webp",4612],["art/tnt.webp",3356],["art/poop_ring.webp",4550]],"w4":[["art/plate_4.webp",78940],["art/liquid_4.webp",2718],["art/cliff_4.webp",41928],["art/isle_4.webp",40138],["art/strip_4.webp",23248],["art/potty_a.webp",4490],["art/potty_b.webp",4286],["art/potty_c.webp",4358],["art/potty_a_lids.webp",1398],["art/potty_b_lids.webp",1428],["art/potty_c_lids.webp",1424],["art/rollo.webp",4162],["art/crate.webp",2224],["art/plank.webp",1288],["art/post.webp",1094],["art/ice.webp",1514],["art/ice_tall.webp",1924],["art/stone.webp",2260],["art/spritz.webp",4318],["art/ice_pillar.webp",4612],["art/tnt.webp",3356],["art/poop_ring.webp",4550],["art/cloud_dark.webp",5578]],"k0":[["art/monkey_tail0.webp",7220],["art/monkey_part.webp",8788],["art/monkey_body.webp",23096],["art/monkey_lids.webp",2902],["art/tile_poop_on.webp",11260],["art/tile_poop_off.webp",11472]],"k1":[["art/llama_tail0.webp",13272],["art/llama_tail1.webp",8712],["art/llama_part.webp",18414],["art/llama_body.webp",19664],["art/tile_spit_off.webp",10052],["art/tile_spit_on.webp",10564]],"k2":[["art/boar_tail0.webp",7206],["art/boar_tail1.webp",7782],["art/boar_part.webp",8394],["art/boar_body.webp",23416],["art/boar_lids.webp",2472],["art/tile_runs_off.webp",10696],["art/tile_runs_on.webp",10668]],"k3":[["art/raccoon_tail0.webp",13858],["art/raccoon_part.webp",9428],["art/raccoon_body.webp",34772],["art/raccoon_lids.webp",2230],["art/tile_puke_off.webp",11216],["art/tile_puke_on.webp",10476]],"k4":[["art/monkey_tail0.webp",7220],["art/monkey_part.webp",8788],["art/monkey_body.webp",23096],["art/monkey_lids.webp",2902],["art/dung.webp",4110],["art/tile_blank_off.webp",4602],["art/tile_blank_on.webp",5248]],"k5":[["art/boar_tail0.webp",7206],["art/boar_tail1.webp",7782],["art/boar_part.webp",8394],["art/boar_body.webp",23416],["art/boar_lids.webp",2472],["art/pie.webp",5090],["art/tile_blank_off.webp",4602],["art/tile_blank_on.webp",5248]],"gear":[["art/wheel_hub.webp",6916],["art/bucket.webp",4628],["art/chain.webp",2636],["art/pad.webp",4888],["art/jet_0.webp",1576],["art/jet_2.webp",1738],["art/jet_3.webp",2498],["art/drain_rim.webp",7578],["art/drain_swirl.webp",6410],["art/buoy.webp",1584],["art/jet_4.webp",1384]],"castle":[["art/king.webp",35702],["art/banner.webp",6246],["art/bowl.webp",2332],["art/gate.webp",14116]]};
-  const CODE = [["three.js",827478],["app.js",535612]];                       // [path, bytes] of the scripts: not fetched here, but counted
+  const CODE = [["three.js",827478],["app.js",536248]];                       // [path, bytes] of the scripts: not fetched here, but counted
   const $ = (id) => document.getElementById(id);
   const box = $('loader'), TRIES = 3;
   const jobs = new Map(), got = new Map(), urls = new Map(), groups = new Map(), size = new Map();
@@ -341,7 +499,6 @@ svg.ico { width: 1em; height: 1em; display: block; fill: var(--cream); stroke: v
     <symbol id="i-bomb" viewBox="0 0 24 24"><circle cx="10.500" cy="14" r="7.500"/><path d="M15.500 8l2-2c1-1 2.500-.500 3 .500" fill="none" stroke="var(--cream)" stroke-width="2.200" stroke-linecap="round"/><circle cx="21" cy="4.500" r="1.800"/></symbol>
     <symbol id="i-big" viewBox="0 0 24 24"><path d="M13.500 3H21v7.500l-2.700-2.700-3.500 3.500-2.100-2.100 3.500-3.500zM10.500 21H3v-7.500l2.700 2.700 3.500-3.500 2.100 2.100-3.500 3.500z"/></symbol>
     <symbol id="i-glass" viewBox="0 0 24 24"><path d="M5 3h14l-1.500 16a2.300 2.300 0 0 1-2.300 2H8.800a2.300 2.300 0 0 1-2.300-2zm2.600 2.400l.7 7 3.200-3.400 3 4 1.500-2 .5-5.600z" fill-rule="evenodd"/></symbol>
-    <symbol id="i-star" viewBox="0 0 58 56"><image id="star-img" width="58" height="56"/></symbol>
     <symbol id="i-build" viewBox="0 0 24 24"><path d="M3 20.500h18a1 1 0 0 0 0-2H3a1 1 0 0 0 0 2zM4 16.500h7v-5H4zm9 0h7v-5h-7zM8.500 9.500h7v-5h-7z"/></symbol>
 <symbol id="i-watch" viewBox="0 0 24 24"><path d="M12 5C6.500 5 3 9.500 2 12c1 2.500 4.500 7 10 7s9-4.500 10-7c-1-2.500-4.500-7-10-7zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-2.300a1.700 1.700 0 1 0 0-3.400 1.700 1.700 0 0 0 0 3.400z" fill-rule="evenodd"/></symbol>
 <symbol id="i-whistle" viewBox="0 0 24 24"><path d="M9 3h2v3.100A7 7 0 0 1 14.700 8H21a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-4.100A7 7 0 1 1 9 6.100zm1 6.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7zM4.200 2.300l1.600 2.400-1.300.800-1.600-2.300zM14 2.500l1.400 1-1.700 2.300-1.300-1z"/></symbol>
@@ -387,8 +544,10 @@ svg.ico { width: 1em; height: 1em; display: block; fill: var(--cream); stroke: v
   .plaque::before { left: 10px; } .plaque::after { right: 10px; }
   .panel { background: linear-gradient(#6a3170, #45194a); border-radius: 18px; box-shadow: 0 0 0 4px var(--purple-deep), inset 0 3px 0 rgba(255,255,255,.2), 0 7px 0 rgba(20,6,24,.3); }
   .stars { display: flex; justify-content: center; gap: 2px; }
-  .stars svg { width: 1em; height: 1em; overflow: visible; filter: grayscale(1) brightness(.5) opacity(.55); transition: filter .2s; }
-  .stars svg.on { filter: none; }
+  /* A star is a plain picture. It was an SVG reference to one shared <image>; iPhones drew nothing for that. */
+  .star { display: block; object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
+  .stars .star { width: 1em; height: 1em; filter: grayscale(1) brightness(.5) opacity(.55); transition: filter .2s; }
+  .stars .star.on { filter: none; }
   </style>
 
   <!-- ====================== Title ====================== -->
@@ -490,7 +649,7 @@ svg.ico { width: 1em; height: 1em; display: block; fill: var(--cream); stroke: v
   .mapbar .plaque { flex: 1 1 auto; text-align: center; padding-left: 20px; padding-right: 20px; min-width: 0; }
   #world-name { display: block; font-size: clamp(20px, 6.200vmin, 34px); line-height: 1.350; white-space: nowrap; overflow: hidden; --sw: 5px; }
   #star-count { display: flex; align-items: center; gap: 5px; padding: 6px 12px 8px; font-size: clamp(16px, 4.800vmin, 23px); --sw: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  #star-count svg { width: 1.250em; height: 1.250em; overflow: visible; }
+  #star-count .star { width: 1.250em; height: 1.250em; }
   #worlds { flex: 1 1 auto; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   #worlds::-webkit-scrollbar { display: none; }
   .map { position: relative; flex: 0 0 100%; min-width: 0; scroll-snap-align: center; }
@@ -544,7 +703,7 @@ svg.ico { width: 1em; height: 1em; display: block; fill: var(--cream); stroke: v
     <div class="mapbar">
       <button id="btn-levels-back" class="imgbtn" type="button" aria-label="Back to title"><img data-img="btn_back" alt=""></button>
       <div class="plaque"><span id="world-name" class="ol">Flush Falls</span></div>
-      <div id="star-count" class="panel ol"><svg><use href="#i-star"/></svg><span id="star-count-text">0/12</span></div>
+      <div id="star-count" class="panel ol"><img class="star" alt="" data-img="star"><span id="star-count-text">0/12</span></div>
     </div>
     <div id="worlds" aria-label="Level pages. Swipe sideways to turn the page."></div>
     <div class="pager" id="pager" aria-hidden="true"></div>
@@ -581,7 +740,7 @@ svg.ico { width: 1em; height: 1em; display: block; fill: var(--cream); stroke: v
   #score { font-size: clamp(24px, 7vmin, 34px); line-height: 1.050; font-variant-numeric: tabular-nums; --sw: 5px; display: block; }
   #score.punch { animation: punch .16s ease-out; }
   #hud .tr .stars { font-size: clamp(18px, 5.400vmin, 26px); margin-top: 1px; }
-  #hud .tr .stars svg.on { animation: star-pop .45s cubic-bezier(.2,1.9,.4,1); }
+  #hud .tr .stars .star.on { animation: star-pop .45s cubic-bezier(.2,1.9,.4,1); }
   #best { font-size: 12px; color: var(--cream); opacity: .9; font-variant-numeric: tabular-nums; }
   /* terd tray: the reference's own tiles (teal idle, orange selected); tap one to choose what to throw */
   #tray { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; align-items: flex-end; gap: clamp(3px, 1.200vw, 8px); padding: 16px 8px calc(8px + var(--safe-b)); background: linear-gradient(rgba(47,18,51,0), rgba(47,18,51,.62) 58%); pointer-events: none; }
@@ -651,7 +810,7 @@ svg.ico { width: 1em; height: 1em; display: block; fill: var(--cream); stroke: v
     <div class="tl"><button id="btn-pause" class="imgbtn" type="button" aria-label="Pause"><img data-img="btn_pause" alt=""></button></div>
     <div class="tc"><div class="plaque"><span id="lvl-num" class="ol">LEVEL 1</span></div><div id="foes" aria-label="Toilets left"></div>
       <div id="boss" hidden aria-label="Toilet King health"><svg class="crown"><use href="#i-crown"/></svg><div class="bar"><i id="boss-fill"></i></div></div></div>
-    <div class="tr panel"><span id="score" class="ol">0</span><div class="stars" id="live-stars" aria-label="Stars earned so far"><svg><use href="#i-star"/></svg><svg><use href="#i-star"/></svg><svg><use href="#i-star"/></svg></div><div id="best"></div>
+    <div class="tr panel"><span id="score" class="ol">0</span><div class="stars" id="live-stars" aria-label="Stars earned so far"><img class="star" alt="" data-img="star"><img class="star" alt="" data-img="star"><img class="star" alt="" data-img="star"></div><div id="best"></div>
       <button id="btn-coach" type="button" aria-label="Ask the Coach what to throw" hidden><svg><use href="#i-whistle"/></svg></button>
       <div id="coach" role="status" hidden>
         <p id="coach-text"></p><small id="coach-sub" hidden></small>
@@ -683,9 +842,9 @@ svg.ico { width: 1em; height: 1em; display: block; fill: var(--cream); stroke: v
   #result .btns { gap: 24px; }
   #btn-more .face { font-size: clamp(18px, 5vmin, 23px); min-width: 0; padding: .4em 1em .5em; white-space: nowrap; }
   .rating { font-size: clamp(56px, 17vmin, 76px); margin: 6px 0 2px; gap: 4px; }
-  .rating svg { filter: grayscale(1) brightness(1.150) opacity(.4); }
-  .rating svg.on { animation: star-pop .5s cubic-bezier(.2,1.9,.4,1); filter: drop-shadow(0 4px 0 rgba(199,125,0,.45)); }
-  .rating svg:nth-child(2) { transform: translateY(-10px) scale(1.180); }
+  .rating .star { filter: grayscale(1) brightness(1.150) opacity(.4); }
+  .rating .star.on { animation: star-pop .5s cubic-bezier(.2,1.9,.4,1); filter: drop-shadow(0 4px 0 rgba(199,125,0,.45)); }
+  .rating .star:nth-child(2) { transform: translateY(-10px) scale(1.180); }
   .final { font-family: var(--font-display); font-size: clamp(32px, 9.500vmin, 44px); color: var(--purple-deep); font-variant-numeric: tabular-nums; line-height: 1.100; }
   .final small { display: block; font-family: var(--font-body); font-weight: 700; font-size: 14px; color: #a06a2c; min-height: 1.200em; }
   @keyframes sheet-in { 0% { opacity: 0; transform: translateY(-40px) rotate(-4deg) scale(.8); } }
@@ -721,7 +880,7 @@ svg.ico { width: 1em; height: 1em; display: block; fill: var(--cream); stroke: v
   <div id="result" class="layer modal" hidden>
     <div class="sheet" role="dialog" aria-labelledby="result-h">
       <div class="plaque"><h2 id="result-h" class="ol">Flushed!</h2></div>
-      <div class="stars rating" id="rating" aria-label="Stars earned"><svg><use href="#i-star"/></svg><svg><use href="#i-star"/></svg><svg><use href="#i-star"/></svg></div>
+      <div class="stars rating" id="rating" aria-label="Stars earned"><img class="star" alt="" data-img="star"><img class="star" alt="" data-img="star"><img class="star" alt="" data-img="star"></div>
       <p id="result-sub"></p>
       <div class="final"><span id="final-score">0</span><small id="final-note"></small></div>
       <div class="btns">
@@ -741,7 +900,7 @@ svg.ico { width: 1em; height: 1em; display: block; fill: var(--cream); stroke: v
   #trophy-list { margin: 8px 0 2px; display: grid; gap: 6px; }
   #trophy-list div { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: rgba(74,31,79,.1); border-radius: 12px; padding: 5px 12px; font-size: 17px; }
   #trophy-list b { font-family: var(--font-display); font-weight: 400; color: var(--purple); display: flex; align-items: center; gap: 4px; }
-  #trophy-list svg { width: 1.100em; height: 1.100em; }
+  #trophy-list .star { display: inline-block; width: 1.100em; height: 1.100em; vertical-align: -0.150em; }
   #trophy-total { font-family: var(--font-display); font-size: 20px; color: var(--purple-deep); margin-top: 6px; }
   /* the Daily board: one row a player, a tick once this device has played the row's throws back */
   /* the list gives way before the sheet leaves the screen: on a short screen it scrolls, the buttons stay in reach */
@@ -762,6 +921,8 @@ svg.ico { width: 1em; height: 1em; display: block; fill: var(--cream); stroke: v
     #board .btns { flex-direction: row; justify-content: center; margin-top: 10px; } #board-fine { display: none; }
   }
   .sheet p.keys { display: none; font-size: 14px; color: #7a5230; margin: 0; }
+  /* what the screen and the page measure (web/fill.js): small print, for whoever is asked to send a screenshot of it */
+  #screen-info { font-size: 11px; line-height: 1.250; color: #7a5230; opacity: .8; margin: 0; max-width: 300px; }
   @media (hover: hover) and (pointer: fine) { .sheet p.keys { display: block; } }
   </style>
   <div id="settings" class="layer modal" hidden>
@@ -779,6 +940,7 @@ svg.ico { width: 1em; height: 1em; display: block; fill: var(--cream); stroke: v
         <p class="keys">Keys: arrows aim, Space throws or uses the trick, 1 to 6 pick a terd, C asks the Coach, Esc calls an aim off, P pauses, R restarts.</p>
         <button id="tech-badge" class="badge" type="button" aria-label="Renderer. Tap to switch between WebGPU and WebGL2">Rust WASM physics</button>
         <button id="btn-offline" class="badge" type="button" hidden></button>
+        <p id="screen-info" hidden></p>
         <button id="btn-settings-close" class="btn3d mid" type="button"><span class="shadow"></span><span class="side"></span><span class="face">OK</span></button>
       </div>
     </div>

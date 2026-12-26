@@ -8595,7 +8595,8 @@ var TILE = ["poop", "spit", "runs", "puke"];
 var TILE_PIC = { 4: "dung", 5: "pie" };
 var TRAY_ORDER = [0, 2, 3, 1, 4, 5];
 var ICON = (name) => `<svg class="ico"><use href="#i-${name}"/></svg>`;
-var STARS = (n) => [0, 1, 2].map((s) => `<svg class="${n > s ? "on" : ""}"><use href="#i-star"/></svg>`).join("");
+var STAR = (on2) => `<img class="star${on2 ? " on" : ""}" alt="" src="${URLS.star}">`;
+var STARS = (n) => [0, 1, 2].map((s) => STAR(n > s)).join("");
 var MODE_NAME = ["Original", "Remix", "Twist"];
 var BTN = (inner) => `<span class="shadow"></span><span class="side"></span><span class="face">${inner}</span>`;
 var at = (p, l) => `--px:${p[0].toFixed(1)}%;--py:${p[1].toFixed(1)}%;--lx:${l[0].toFixed(1)}%;--ly:${l[1].toFixed(1)}%`;
@@ -8722,7 +8723,6 @@ function createUI(on2) {
   const setArt = () => {
     for (const img of document.querySelectorAll("img[data-img]")) img.src = URLS[img.dataset.img];
     for (const node of document.querySelectorAll("[data-bg]")) node.style.backgroundImage = `url(${URLS[node.dataset.bg]})`;
-    $("star-img").setAttribute("href", URLS.star);
   };
   const click = (id, fn) => $(id).addEventListener("click", (e) => {
     e.preventDefault();
@@ -8887,6 +8887,16 @@ function createUI(on2) {
       const b = $("btn-offline");
       b.hidden = !words;
       b.textContent = words;
+    },
+    /** Which world is on screen: the page's own colour follows it where that colour shows (html.fill in the styles). */
+    setWorld(world) {
+      document.documentElement.dataset.world = String(world);
+    },
+    /** What the screen and the page measure, in Settings (web/fill.js). Empty where it says nothing (inside Claude). */
+    setScreen(words) {
+      const p = $("screen-info");
+      p.hidden = !words;
+      p.textContent = words;
     },
     // Places the title painting, logo and buttons for a w x h screen (see rules.titleLayout).
     fitMenu,
@@ -9323,7 +9333,7 @@ function createUI(on2) {
     },
     // rows: [{ name, stars, of }], total: { stars, of, score }
     showTrophies(rows, total, extra) {
-      el.trophyList.innerHTML = rows.map((r) => `<div><span>${r.name}</span><b><svg><use href="#i-star"/></svg>${r.stars}/${r.of}</b></div>`).join("") + extra.map((r) => `<div><span>${r.name}</span><b>${r.text}</b></div>`).join("");
+      el.trophyList.innerHTML = rows.map((r) => `<div><span>${r.name}</span><b>${STAR(false)}${r.stars}/${r.of}</b></div>`).join("") + extra.map((r) => `<div><span>${r.name}</span><b>${r.text}</b></div>`).join("");
       el.trophyTotal.textContent = `${total.stars} of ${total.of} stars. Best scores add up to ${fmt(total.score)}.`;
       api.modal("trophies");
     },
@@ -11353,6 +11363,7 @@ function enterStage() {
   app.screen = "play";
   ui.show("play");
   ui.modal(null);
+  ui.setWorld(stage.world);
   game.loadLevel(stage, labelOf(app));
   if (kind === "endless") ui.setChip(save.endless.run.hearts, stage.twist);
   ui.allowRetry(kind !== "endless");
@@ -12290,6 +12301,11 @@ async function boot(hot2) {
     offline.look().then(() => {
       if (!TEST) offline.save();
     });
+  }
+  const fill = globalThis.terdFill;
+  if (fill && globalThis.terdSite) {
+    fill.onchange = () => ui.setScreen(`${fill.say()} Build ${globalThis.terdSite.build}.`);
+    fill.onchange();
   }
   board = createBoard(globalThis.terdSite, { sim: SIM });
   ui.setBoard(!!board);

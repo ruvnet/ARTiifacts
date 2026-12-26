@@ -171,7 +171,7 @@ function watchGame(show) {
 function enterStage() {
   const { stage, kind } = app, king = stage.enemies.some((e) => e.k === 3);
   app.screen = 'play';
-  ui.show('play'); ui.modal(null);
+  ui.show('play'); ui.modal(null); ui.setWorld(stage.world);
   game.loadLevel(stage, labelOf(app));
   if (kind === 'endless') ui.setChip(save.endless.run.hearts, stage.twist);
   ui.allowRetry(kind !== 'endless');                                              // starting over costs a heart there
@@ -848,6 +848,10 @@ async function boot(hot) {
   offline = createOffline(globalThis.terdSite, { onChange: (state) => ui.setOffline(offlineWords(state)) });
   if (offline) { globalThis.terdSite.started = true; offline.look().then(() => { if (!TEST) offline.save(); }); }
   // The Daily board lives on the site's own server. Inside Claude a page has no network of its own: null, and no way in is shown.
+  // The site says in Settings what the screen and the page measure: on an iPhone they can differ (web/fill.js).
+  const fill = globalThis.terdFill;
+  // The build's name is on the same line: a screenshot of Settings then says which release that device is running.
+  if (fill && globalThis.terdSite) { fill.onchange = () => ui.setScreen(`${fill.say()} Build ${globalThis.terdSite.build}.`); fill.onchange(); }
   board = createBoard(globalThis.terdSite, { sim: SIM });
   ui.setBoard(!!board);
   // A game kept for the board was played under the rules of the build that kept it. Under other rules it would not

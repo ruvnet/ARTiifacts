@@ -11,7 +11,9 @@ const TILE = ['poop', 'spit', 'runs', 'puke'];   // the four terds of the refere
 const TILE_PIC = { 4: 'dung', 5: 'pie' };          // the two extra terds get a blank tile, their sprite and a label
 const TRAY_ORDER = [0, 2, 3, 1, 4, 5];           // Poop, Runs, Puke, Spit, then the late-game extras
 const ICON = (name) => `<svg class="ico"><use href="#i-${name}"/></svg>`;
-const STARS = (n) => [0, 1, 2].map((s) => `<svg class="${n > s ? 'on' : ''}"><use href="#i-star"/></svg>`).join('');
+// a star is a plain picture of the gold star (see .star in the page's styles)
+const STAR = (on) => `<img class="star${on ? ' on' : ''}" alt="" src="${URLS.star}">`;
+const STARS = (n) => [0, 1, 2].map((s) => STAR(n > s)).join('');
 const MODE_NAME = ['Original', 'Remix', 'Twist'];
 const BTN = (inner) => `<span class="shadow"></span><span class="side"></span><span class="face">${inner}</span>`;
 // Node positions on a world map come from rules.mapPath: a path winding up on tall screens, running left to
@@ -55,12 +57,11 @@ export function createUI(on) {
   if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(fitMenu); ro.observe(menuIn); ro.observe(menuBox); }
 
   let soundState = '', act = { main: 'next', more: null }, open = null, askLabel = 'BUILD IT';
-  // the reference sprites: plain images, backgrounds and the gold star used by every star row
+  // the reference sprites: plain images (the gold star of every star row is one) and backgrounds
   // (called once their files are here)
   const setArt = () => {
     for (const img of document.querySelectorAll('img[data-img]')) img.src = URLS[img.dataset.img];
     for (const node of document.querySelectorAll('[data-bg]')) node.style.backgroundImage = `url(${URLS[node.dataset.bg]})`;
-    $('star-img').setAttribute('href', URLS.star);
   };
   const click = (id, fn) => $(id).addEventListener('click', (e) => { e.preventDefault(); on.sfx('ui_tap'); fn(); });
   click('btn-play', () => on.play());
@@ -192,6 +193,10 @@ export function createUI(on) {
     setBootNote(text) { el.bootNote.textContent = text; },
     /** The line about offline play in Settings. Empty where there is no such thing (inside Claude). */
     setOffline(words) { const b = $('btn-offline'); b.hidden = !words; b.textContent = words; },
+    /** Which world is on screen: the page's own colour follows it where that colour shows (html.fill in the styles). */
+    setWorld(world) { document.documentElement.dataset.world = String(world); },
+    /** What the screen and the page measure, in Settings (web/fill.js). Empty where it says nothing (inside Claude). */
+    setScreen(words) { const p = $('screen-info'); p.hidden = !words; p.textContent = words; },
     // Places the title painting, logo and buttons for a w x h screen (see rules.titleLayout).
     fitMenu,
     layout(w, h) {
@@ -463,7 +468,7 @@ export function createUI(on) {
     codeStatus(text, bad = false) { el.codesStatus.textContent = text; el.codesStatus.classList.toggle('bad', bad); },
     // rows: [{ name, stars, of }], total: { stars, of, score }
     showTrophies(rows, total, extra) {
-      el.trophyList.innerHTML = rows.map((r) => `<div><span>${r.name}</span><b><svg><use href="#i-star"/></svg>${r.stars}/${r.of}</b></div>`).join('') + extra.map((r) => `<div><span>${r.name}</span><b>${r.text}</b></div>`).join('');
+      el.trophyList.innerHTML = rows.map((r) => `<div><span>${r.name}</span><b>${STAR(false)}${r.stars}/${r.of}</b></div>`).join('') + extra.map((r) => `<div><span>${r.name}</span><b>${r.text}</b></div>`).join('');
       el.trophyTotal.textContent = `${total.stars} of ${total.of} stars. Best scores add up to ${fmt(total.score)}.`;
       api.modal('trophies');
     },
