@@ -12,7 +12,7 @@ import { chromeArgs, ROOT } from './lib/browser.mjs';
 import { loadCore } from '../web/src/sim/core.js';
 import { dailyStage, dayNumber } from '../web/src/levels/endless.js';
 import { replay, solveNow } from '../web/src/sim/solver.js';
-import { packReplay } from '../web/src/share/replay-code.js';
+import { packReplay, unpackReplay } from '../web/src/share/replay-code.js';
 import { whoOf } from '../web/src/board.js';
 
 const site = (process.argv[2] || 'https://terds.ruv.io').replace(/\/+$/, '');
@@ -67,19 +67,28 @@ for (let i = 0; i < 14 && await T(() => document.getElementById('result').hidden
 const end = await T(() => ({ result: window.__terd.state().result, more: document.getElementById('btn-more').hidden ? null : document.getElementById('btn-more-label').textContent }));
 check('today\'s stage is won with the solver\'s score', end.result && end.result.won && end.result.score === win.score, JSON.stringify(end));
 check('the result sheet offers the board', end.more === 'DAILY BOARD', end.more);
+await page.waitForTimeout(6000);                                             // the Worker answers a board from memory for five seconds: let the made-up row reach every part of it
 await page.click('#btn-more');
 b = await settled();
 check('the made-up row is not shown, and the sheet says one did not hold up', b && b.post && b.rows.length === before && /1 score did not hold up when played back\./.test(b.status), JSON.stringify(b));
 await shot('before-post');
 await page.click('#btn-board-post');
-b = await until(() => { const s = window.__terd.board(); return /^Posted\./.test(s.status) && s.rows.every((r) => r.state.includes('ok')) ? s : null; }, 40000);
+// (the sheet says "Posted." at once and "You are number ..." when the board has been read again and played back)
+b = await until(() => { const s = window.__terd.board(); return /^Posted\. You are number \d+\./.test(s.status) && s.rows.length > 0 && s.rows.every((r) => r.state.includes('ok')) ? s : null; }, 40000);
 const mine = b && b.rows.find((r) => r.name === 'You');
 check('one tap posts it, and the row comes back confirmed as "You"', mine && mine.state === 'ok me' && mine.score === win.score.toLocaleString('en-US') && b.rows.length === before + 1, JSON.stringify(b));
 await shot('posted');
 const key = await T((at) => localStorage.getItem(at), 'angry-terds-board-key');
-const rows = await T(async ([d, s]) => (await (await fetch(`./api/daily?day=${d}&sim=${s}`, { cache: 'no-store' })).json()).rows.map((r) => r.who), [day, sim]);
 const who = { posted: await whoOf(key), fake: await whoOf(fakeKey) };
+// the Worker answers a board from memory for a few seconds, so the new row may take that long to show everywhere
+const held = (await until(async ([d, s, mine]) => { const rows = (await (await fetch(`./api/daily?day=${d}&sim=${s}`, { cache: 'no-store' })).json()).rows; return rows.some((r) => r.who === mine) ? rows : null; }, 15000, [day, sim, who.posted])) || [];
+const rows = held.map((r) => r.who);
 check('the server holds both rows under the hashes of their keys', rows.includes(who.posted) && rows.includes(who.fake), JSON.stringify(rows));
+// the posted game, read back from the board and sent again under a third key with other stars claimed: a copy, refused, no row
+const theirs = unpackReplay((held.find((r) => r.who === who.posted) || {}).code || '');
+const copy = theirs && await T(async (body) => { const r = await fetch('./api/daily', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; },
+  { key: Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join(''), sim, code: packReplay({ ...theirs, stars: (theirs.stars + 1) % 4 }) });
+check('a copy of the posted game under another key, with other stars claimed for it, is refused', copy && copy.status === 409 && copy.body.why === 'taken', JSON.stringify(copy));
 check('no errors on the page', errors.length === 0, errors.slice(0, 2).join(' | '));
 
 const passed = steps.filter((s) => s.ok).length;

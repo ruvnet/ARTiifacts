@@ -71,10 +71,11 @@ Set `SITE_SHA` and `MANIFEST_SHA256` back to the release before. Its files are s
 |---|---|---|
 | 2026-12-25, build `868179e88bda`: first release, with offline play | `977b57031ed486377b7eb52c41d32d84f47db453` | `b0410b9de1fac60c40c6d3719cdb227723450a354a443c6bcc98b2087a63b97f` |
 | 2026-12-25, build `fa17641c495a`: fixes from the independent review | `c73511a3603703768714a016edbc0802c3dce94a` | `7217fd4f35691bbe986d71c43417e72b8079a53ae85b45ef4a669a40a576d48f` |
-| 2026-12-26, build `4a0f0c227aa0`, rules `51145932`: the Daily board (live) | `e274b220c93625a4221f1fb12b6c2828a7ddff18` | `caabb3a161bbd19d04df1b9f74a1ce3e521f18750f74ef6c1f6ba79fc57c3907` |
+| 2026-12-26, build `4a0f0c227aa0`, rules `51145932`: the Daily board, first version (its database schema is gone: do not roll back to it) | `e274b220c93625a4221f1fb12b6c2828a7ddff18` | `caabb3a161bbd19d04df1b9f74a1ce3e521f18750f74ef6c1f6ba79fc57c3907` |
+| 2026-12-26, build `c600acafb437`, rules `51145932`: the Daily board after its independent review (live) | `c6eb359e9a8dc99cbc86cd22f41a46680edf7f49` | `39bc93ca4b31c83c18dce4605fdfd8759ddc9a050fae2d0feafddf02ccecdeb2` |
 
-What is deployed since the third release is the pair `worker.js` (SHA-256 `8dd4aad520cb89329f0ee421127a5dd40b7abfc75fcf007289b987c46a7920c0`)
-and `daily.js` (`b100e1adf6d7b59272b574e337a34b406079e31c7c8b866491e92a3cf4e7bcb5`), taken from KV under those hashes after the
+What is deployed since the fourth release is the pair `worker.js` (SHA-256 `8dd4aad520cb89329f0ee421127a5dd40b7abfc75fcf007289b987c46a7920c0`)
+and `daily.js` (`c34f4b99fed9594e7acf127bdc01134b7216ad83db5d89cfba37e1aa93da4905`), taken from KV under those hashes after the
 release was pinned. To roll back to a release from before the board, the script of that release has to be deployed
 too (its `worker.js` alone, from that commit); the board's rows stay in D1 untouched.
 
@@ -82,6 +83,7 @@ A browser that held the first release took the second by itself on its next visi
 reload, the old store gone).
 
 `node tools/live-board.mjs https://terds.ruv.io` checks the live board from a clean browser through to a real post.
-It leaves two rows (one of them made up, to see it dropped) and prints the hashes to delete them by.
+It leaves two rows (one of them made up, to see it dropped) and prints the hashes to delete them by. Run on
+release 4: 11 of 11, and a copy of the posted game under another key was refused.
 
 The KV namespace's id is `bf0f2af6658145439fee9317a0f866a4`. The Worker has no workers.dev address.

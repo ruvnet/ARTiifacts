@@ -16,8 +16,8 @@
   "vars": {
     "REPO": "ruvnet/ARTiifacts",
     "SITE_PATH": "angry-terds/site",
-    "SITE_SHA": "e274b220c93625a4221f1fb12b6c2828a7ddff18",
-    "MANIFEST_SHA256": "caabb3a161bbd19d04df1b9f74a1ce3e521f18750f74ef6c1f6ba79fc57c3907",
+    "SITE_SHA": "c6eb359e9a8dc99cbc86cd22f41a46680edf7f49",
+    "MANIFEST_SHA256": "39bc93ca4b31c83c18dce4605fdfd8759ddc9a050fae2d0feafddf02ccecdeb2",
     // the rules (tools/build.mjs prints "rules ...") of the releases that have a Daily board, separated by commas
     "SIMS": "51145932"
   }
