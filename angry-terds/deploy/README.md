@@ -66,17 +66,24 @@ replaced the first schema while the board was an hour old and empty.
 
 ## Roll back
 
-Set `SITE_SHA` and `MANIFEST_SHA256` back to the release before. Its files are still in KV.
+Set `SITE_SHA` and `MANIFEST_SHA256` back to the release before. Its files are still in KV. It takes a minute, and it
+comes before any fix: on 2026-12-26 the fifth release was live from 10:25 to 10:34 local time, flickered on an iPhone
+and failed to start in a Safari tab (docs/INCIDENT-2026-12-26.md), and the fourth was put back first.
+
+A device that already holds a release keeps it until its service worker has fetched the one now pinned: the next
+opening starts the fetch, and the opening after that runs it (or the same one, if the game had not started yet).
+So putting a release back reaches a phone one or two openings later, the same as a new release does.
 
 | Release | `SITE_SHA` | `MANIFEST_SHA256` |
 |---|---|---|
 | 2026-12-25, build `868179e88bda`: first release, with offline play | `977b57031ed486377b7eb52c41d32d84f47db453` | `b0410b9de1fac60c40c6d3719cdb227723450a354a443c6bcc98b2087a63b97f` |
 | 2026-12-25, build `fa17641c495a`: fixes from the independent review | `c73511a3603703768714a016edbc0802c3dce94a` | `7217fd4f35691bbe986d71c43417e72b8079a53ae85b45ef4a669a40a576d48f` |
 | 2026-12-26, build `4a0f0c227aa0`, rules `51145932`: the Daily board, first version (its database schema is gone: do not roll back to it) | `e274b220c93625a4221f1fb12b6c2828a7ddff18` | `caabb3a161bbd19d04df1b9f74a1ce3e521f18750f74ef6c1f6ba79fc57c3907` |
-| 2026-12-26, build `c600acafb437`, rules `51145932`: the Daily board after its independent review | `c6eb359e9a8dc99cbc86cd22f41a46680edf7f49` | `39bc93ca4b31c83c18dce4605fdfd8759ddc9a050fae2d0feafddf02ccecdeb2` |
-| 2026-12-26, build `8b73915d292c`, rules `51145932`: fills an iPhone Home Screen app's screen, stars as plain pictures (live) | `55f257529209bf97fa762a0b20b59bc3294d2eba` | `63403d1bbad7f0c4ad0c715abe4e215f0af6bc8064c95e1bfa435425f325c577` |
+| 2026-12-26, build `c600acafb437`, rules `51145932`: the Daily board after its independent review (put back for an hour and a quarter on 2026-12-26, see below) | `c6eb359e9a8dc99cbc86cd22f41a46680edf7f49` | `39bc93ca4b31c83c18dce4605fdfd8759ddc9a050fae2d0feafddf02ccecdeb2` |
+| 2026-12-26, build `8b73915d292c`, rules `51145932`: fills an iPhone Home Screen app's screen, stars as plain pictures. WITHDRAWN after nine minutes: it flickers on an iPhone Home Screen app. Do not roll back to it | `55f257529209bf97fa762a0b20b59bc3294d2eba` | `63403d1bbad7f0c4ad0c715abe4e215f0af6bc8064c95e1bfa435425f325c577` |
+| 2026-12-26, build `ed3691ad7596`, rules `51145932`: the fill decides once; page and script name their build; the site's page asks for its script by version (live) | `ff3c116ce031145a930771723ff6b08d59af9395` | `26fb6dbe7df4e5106faaa783999a1c8a0b351c13926f8485aa8d2c15a0f28de7` |
 
-The fifth release changed the two settings only: its script is the fourth's. What is deployed since the fourth release is the pair `worker.js` (SHA-256 `8dd4aad520cb89329f0ee421127a5dd40b7abfc75fcf007289b987c46a7920c0`)
+The fifth and sixth releases changed the two settings only: their script is the fourth's. What is deployed since the fourth release is the pair `worker.js` (SHA-256 `8dd4aad520cb89329f0ee421127a5dd40b7abfc75fcf007289b987c46a7920c0`)
 and `daily.js` (`c34f4b99fed9594e7acf127bdc01134b7216ad83db5d89cfba37e1aa93da4905`), taken from KV under those hashes after the
 release was pinned. To roll back to a release from before the board, the script of that release has to be deployed
 too (its `worker.js` alone, from that commit); the board's rows stay in D1 untouched.

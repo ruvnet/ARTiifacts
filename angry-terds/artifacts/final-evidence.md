@@ -1,11 +1,11 @@
 # Final evidence
 
-Written by tools/evidence.mjs. Build: dist/, page 218 KB plus its files.
+Written by tools/evidence.mjs. Build: dist/, page 223 KB plus its files.
 
 ## Unit and core tests
 
 - cargo test --release: not rerun in this pass: the core is unchanged since update 1 (core.wasm sha256 514cfffe, VERSION 4)
-- node --test tests/unit/*.test.mjs: 262/262 (12 new for web/fill.js, in a stand-in page with its own screen, insets, store and clock)
+- node --test tests/unit/*.test.mjs: 279/279 (29 for web/fill.js: its stand-in page answers what is done to it, as the iPhone did, and twelve kinds of device must each end with a page that holds still)
 - node tools/solve.mjs: 150/150 stages pass
 
 ## Visual validation of gameplay (headless Chrome, stepped clock, real pointer input)
@@ -15,7 +15,7 @@ Written by tools/evidence.mjs. Build: dist/, page 218 KB plus its files.
 | v12 | 390 x 780 | webgl | 243/243 | 102 | 45 / 51 / 72 / 52 | 0 |
 | v12-land | 844 x 390 | webgl | 241/241 | 102 | 46 / 53 / 76 / 56 | 0 |
 | v12-gpu | 390 x 780 | webgpu | 243/243 | 102 | 45 / 51 / 72 / 52 | 0 |
-| v5-loading | 390 x 780 | webgl | 28/28 | 9 |  | 0 |
+| v5-loading | 390 x 780 | webgl | 40/40 | 12 |  | 0 |
 
 ### Checks of v12
 
@@ -421,14 +421,17 @@ Written by tools/evidence.mjs. Build: dist/, page 218 KB plus its files.
 ## Other checks
 
 - Title at 20 frame sizes, with and without DECREE (tests/visual/frames.mjs): 325/325
-- Filling an iPhone Home Screen app's screen, and the stars (tests/visual/fill.mjs): 58/58, in Chrome and in WebKit's Linux build. The page is told what an iPhone 16 Pro tells it (screen 402 x 874, page 812, insets 62 and 34): it makes itself 874 tall, every button, tile and sheet stays above 812, the picture is drawn in the added part, the page's own colour follows the screen and the world. Sideways (59 short) it fills only after the app was seen upright. A view that really is 812 tall scrolls when the page is made taller, and the page takes its own height back. A browser tab with the same numbers and the game inside Claude are left alone. Stars are loaded pictures on the score, the result sheet, the map and the trophy list, and no reference to the old SVG symbol is left
-- The Daily board from end to end (tests/visual/board.mjs): 46/46, unchanged code, the real Worker with a real SQLite database behind a real browser
-- The site behind its Worker in a real browser (tests/visual/offline.mjs): 40/40
-- The live site https://terds.ruv.io: 138/138 files match site/ byte for byte (tools/site-check.mjs), release 55f257529209, build 8b73915d292c, rules 51145932
-- The live site from a clean browser (tools/live-look.mjs): 13/13, as an ordinary tab and as a page told an iPhone's numbers: starts, wins level 1, six stars are loaded pictures, the Settings line reads as expected and names the build, today's board answers. It posts nothing
-- The deployed Worker is the pair of modules of release 4 (unchanged in this release), read from KV under their hashes, checked and sent back with the two new settings. Bindings: DB, FILES, RATE, READS, REPO, SITE_PATH, SITE_SHA, MANIFEST_SHA256, SIMS
-- Independent review of the Daily board (docs/REVIEW-2026-12-26.md): one high, two medium, two low; all five acted on in release 4
-- Independent review of release 2 (docs/REVIEW-2026-12-25.md): no critical or high findings; eight of nine fixed
+- Filling an iPhone Home Screen app's screen, and the stars (tests/visual/fill.mjs): 69/69, in Chrome and in WebKit's Linux build. The page is told what an iPhone 16 Pro tells it, and its height answers: once the document is taller the page reads 874, with a resize event. The fill is decided once: the page changes once and holds still through a burst of resize, focus and pageshow events. A device that keeps reading 812 is asked whether it scrolls and keeps the fill; a view that really is 812 tall scrolls, and the fill is taken away once and for all. Controls keep out of the added part in every case. Sideways it fills only after the app was seen upright. A browser tab and the game inside Claude are left alone. Stars are loaded pictures everywhere
+- The same two suites against release 5's script, which flickered on the owner's iPhone: the stand-in sees the page change 251 times in ten seconds, the browser 32 times a second. With this release's script: once
+- Start-up failures (tests/visual/loading.mjs, 40/40): a page and a script from two releases, and a page with no name: one reload by itself, then a sheet that says two versions got mixed up, and LOAD IT AGAIN starts the game at a fresh address. A fault of the game's own says so and shows the error. Only a browser with no graphics device is told it lacks WebGL2 or WebGPU
+- The Daily board from end to end (tests/visual/board.mjs): 46/46, unchanged code
+- The site behind its Worker in a real browser (tests/visual/offline.mjs): 42/42 in eight of nine runs. New in it: the page asks for its script by version, and a kept older script under the plain address is never asked for. In the gate run itself it gave 35/42: the second tab's tap to switch did not take within a minute and six checks after it fell with it. Eight further runs on the same build passed; the check now reports what the tab knew when it fails. Nothing in that path was changed in this release; the cause is not known
+- The live site https://terds.ruv.io: 138/138 files match site/ byte for byte (tools/site-check.mjs), release ff3c116ce031, build ed3691ad7596, rules 51145932
+- The live site from a clean browser (tools/live-look.mjs): 13/13, as an ordinary tab and as a page told an iPhone's numbers. It posts nothing
+- The live site on a page that answers as the iPhone did, for eight seconds after the title was up: the page changed once, and the Settings line read: Screen 402 x 874, page 402 x 812, 874 once filled, edges 62 0 34 0. Home Screen app: filled 62 more. Build ed3691ad7596
+- The deployed Worker is the pair of modules of release 4 (unchanged), read from KV under their hashes, checked and sent back with the two new settings
+- Release 5 was live from 10:25 to 10:34 local time on 2026-12-26 and was withdrawn by putting release 4's two settings back (docs/INCIDENT-2026-12-26.md)
+- Independent reviews: the Daily board (docs/REVIEW-2026-12-26.md) and release 2 (docs/REVIEW-2026-12-25.md)
 - Bank: 360 generated stages stand still, overlap nowhere and are won by the casual player within the set range
 
 ## Not verified
@@ -436,14 +439,15 @@ Written by tools/evidence.mjs. Build: dist/, page 218 KB plus its files.
 - Play on a physical phone (touch feel, frame rate, WebGPU on iOS and Android).
 - The audio mix by ear (it was checked by offline analysis only).
 - Long sessions (memory over many level loads was not profiled).
-- Release 5 on an iPhone. Both of its changes answer one screenshot from the owner's phone, and neither could be tried on one: whether iOS draws the part of the page that was added below 812 points, and whether stars drawn as plain pictures show where the SVG reference did not. Neither fault shows in Chrome or in WebKit's Linux build, so the tests prove the layout and the logic, not the cure. Settings on the site now shows the numbers that settle it
-- No independent review of release 5 (web/fill.js takes no outside input: it reads the screen, the page's size and the insets)
+- Release 6 on an iPhone. What the owner's phone has shown so far: release 4 with a band and no stars, release 5 flickering. Not seen on any device: this release's fill holding still, whether iOS draws the part of the page that is added, and stars drawn as plain pictures. The model of the phone that the tests now use is built from one screenshot of the flicker; a phone may answer in a way no model here has
+- Why Safari ran release 4's script with release 5's page: the Worker asks for revalidation and answers it correctly; whether Safari restored the tab, or kept the script in memory, is not known. The fix does not depend on the answer
+- Why the two-tab switch in tests/visual/offline.mjs once did not take (one run in nine)
+- No independent review of release 6 (no agent was asked for one)
+- three.js, pictures and sounds are still asked for under plain addresses: a kept older copy of those is not caught by the build names
 - The Daily board on a phone, and with real players: every check of it ran in headless Chrome
-- The two rate limits (20 posts and 120 database reads a minute from one address): the bindings are deployed, the limits were not driven to their edge on the live site
-- A second review of the fixes made after the board's independent review: the reviewer saw the first version
-- Offline play and Add to Home Screen on a phone, beyond what the owner's screenshot shows (the Home Screen app starts and plays)
+- The two rate limits at their edge on the live site
 - A real answer from Claude in the published page (the Ask Claude paths were tested against a stand-in)
-- That the second line the owner saw while aiming on an iPhone was the Coach's gold arc: it is the only line added since the version that worked better, but no capture from the phone was seen
+- That the second line the owner saw while aiming on an iPhone was the Coach's gold arc
 - Why claude.ai showed its own notice (This browser isn't supported) on the owner's phone two minutes after a publish
-- Not built: a referee on the server (the simulation inside the Worker), which is what would keep made-up scores and near copies out of the database altogether
+- Not built: a referee on the server for the Daily board
 - Not built: a RuVector memory for the Coach
