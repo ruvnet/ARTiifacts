@@ -1,11 +1,11 @@
 # Final evidence
 
-Written by tools/evidence.mjs. Build: dist/, page 207 KB plus its files.
+Written by tools/evidence.mjs. Build: dist/, page 218 KB plus its files.
 
 ## Unit and core tests
 
 - cargo test --release: not rerun in this pass: the core is unchanged since update 1 (core.wasm sha256 514cfffe, VERSION 4)
-- node --test tests/unit/*.test.mjs: 250/250 (23 for the Daily board's server and 14 for its page side, against a real SQLite database and the real physics)
+- node --test tests/unit/*.test.mjs: 262/262 (12 new for web/fill.js, in a stand-in page with its own screen, insets, store and clock)
 - node tools/solve.mjs: 150/150 stages pass
 
 ## Visual validation of gameplay (headless Chrome, stepped clock, real pointer input)
@@ -421,13 +421,13 @@ Written by tools/evidence.mjs. Build: dist/, page 207 KB plus its files.
 ## Other checks
 
 - Title at 20 frame sizes, with and without DECREE (tests/visual/frames.mjs): 325/325
-- The Daily board from end to end (tests/visual/board.mjs): 46/46. The real Worker with a real SQLite database behind a real browser: reached from Trophies and from the Daily's result sheet; another player's true game is shown with a tick only after its throws were played back; five kinds of made-up row are dropped and counted (a made-up score, one weak throw claiming 999,999, a real game with a throw added after the win, a real game claiming other stars, a real game listing a tap that never did anything), another day's game and a row that is no code are no rows at all; a row is watched and the board comes back; one tap posts, the row is marked You and its place counted among confirmed rows; a better game betters the row, a worse one leaves nothing to post; after a reload the device knows its row; sideways ten rows stand in two columns; on short screens the list scrolls and the sheet stays inside the frame; a board that is down or out of reach says so and the game plays on
-- The site behind its Worker in a real browser (tests/visual/offline.mjs): 40/40, with the Worker's own two modules in the release and outside what a device stores
-- The live site https://terds.ruv.io: 138/138 files match site/ byte for byte (tools/site-check.mjs), release c6eb359e9a8d, build c600acafb437, rules 51145932
-- The live board from a clean browser through the network (tools/live-board.mjs): 11/11. The server took a well-formed row with a made-up score, the live page did not show it and said one did not hold up; today's stage was won with the solver's throws and posted with the button; the row came back confirmed as You; a copy of that game under another key with other stars claimed was refused (409 taken). The rows were then deleted: the board starts empty
-- The live API by hand: an empty day, unknown rules (400 rules), bad form (400), text/plain (415), another origin (403), PUT (405), another path (404), answers are JSON with no-store and nosniff
-- The deployed Worker is the committed pair of modules: read from KV under the hashes the pinned release lists, checked, uploaded, and found again in what Cloudflare holds. Bindings: DB, SIMS, RATE, READS
-- Independent review of the Daily board (docs/REVIEW-2026-12-26.md): no critical finding, one high, two medium, two low; all five acted on in release 4, each with a test
+- Filling an iPhone Home Screen app's screen, and the stars (tests/visual/fill.mjs): 58/58, in Chrome and in WebKit's Linux build. The page is told what an iPhone 16 Pro tells it (screen 402 x 874, page 812, insets 62 and 34): it makes itself 874 tall, every button, tile and sheet stays above 812, the picture is drawn in the added part, the page's own colour follows the screen and the world. Sideways (59 short) it fills only after the app was seen upright. A view that really is 812 tall scrolls when the page is made taller, and the page takes its own height back. A browser tab with the same numbers and the game inside Claude are left alone. Stars are loaded pictures on the score, the result sheet, the map and the trophy list, and no reference to the old SVG symbol is left
+- The Daily board from end to end (tests/visual/board.mjs): 46/46, unchanged code, the real Worker with a real SQLite database behind a real browser
+- The site behind its Worker in a real browser (tests/visual/offline.mjs): 40/40
+- The live site https://terds.ruv.io: 138/138 files match site/ byte for byte (tools/site-check.mjs), release 55f257529209, build 8b73915d292c, rules 51145932
+- The live site from a clean browser (tools/live-look.mjs): 13/13, as an ordinary tab and as a page told an iPhone's numbers: starts, wins level 1, six stars are loaded pictures, the Settings line reads as expected and names the build, today's board answers. It posts nothing
+- The deployed Worker is the pair of modules of release 4 (unchanged in this release), read from KV under their hashes, checked and sent back with the two new settings. Bindings: DB, FILES, RATE, READS, REPO, SITE_PATH, SITE_SHA, MANIFEST_SHA256, SIMS
+- Independent review of the Daily board (docs/REVIEW-2026-12-26.md): one high, two medium, two low; all five acted on in release 4
 - Independent review of release 2 (docs/REVIEW-2026-12-25.md): no critical or high findings; eight of nine fixed
 - Bank: 360 generated stages stand still, overlap nowhere and are won by the casual player within the set range
 
@@ -436,13 +436,14 @@ Written by tools/evidence.mjs. Build: dist/, page 207 KB plus its files.
 - Play on a physical phone (touch feel, frame rate, WebGPU on iOS and Android).
 - The audio mix by ear (it was checked by offline analysis only).
 - Long sessions (memory over many level loads was not profiled).
-- The Daily board on a phone, and with real players: every check of it ran in headless Chrome.
-- The two rate limits (20 posts and 120 database reads a minute from one address): the bindings are deployed, the limits were not driven to their edge on the live site.
-- A second review of the fixes made after the board's independent review: the reviewer saw the first version.
-- Offline play and Add to Home Screen on a phone (checked in headless and desktop Chrome only).
-- A real answer from Claude in the published page (the Ask Claude paths were tested against a stand-in).
-- That the second line the owner saw while aiming on an iPhone was the Coach's gold arc: it is the only line added since the version that worked better, but no capture from the phone was seen.
-- Why claude.ai showed its own notice (This browser isn't supported) on the owner's phone two minutes after a publish: whether a version still in review is refused to that browser was not proven.
-- Not built: a referee on the server (the simulation inside the Worker), which is what would keep made-up scores and near copies out of the database altogether.
-- Not built: a RuVector memory for the Coach.
-- The Claude artifact was not updated with these two releases: nothing in them changes the game inside Claude, where there is no board.
+- Release 5 on an iPhone. Both of its changes answer one screenshot from the owner's phone, and neither could be tried on one: whether iOS draws the part of the page that was added below 812 points, and whether stars drawn as plain pictures show where the SVG reference did not. Neither fault shows in Chrome or in WebKit's Linux build, so the tests prove the layout and the logic, not the cure. Settings on the site now shows the numbers that settle it
+- No independent review of release 5 (web/fill.js takes no outside input: it reads the screen, the page's size and the insets)
+- The Daily board on a phone, and with real players: every check of it ran in headless Chrome
+- The two rate limits (20 posts and 120 database reads a minute from one address): the bindings are deployed, the limits were not driven to their edge on the live site
+- A second review of the fixes made after the board's independent review: the reviewer saw the first version
+- Offline play and Add to Home Screen on a phone, beyond what the owner's screenshot shows (the Home Screen app starts and plays)
+- A real answer from Claude in the published page (the Ask Claude paths were tested against a stand-in)
+- That the second line the owner saw while aiming on an iPhone was the Coach's gold arc: it is the only line added since the version that worked better, but no capture from the phone was seen
+- Why claude.ai showed its own notice (This browser isn't supported) on the owner's phone two minutes after a publish
+- Not built: a referee on the server (the simulation inside the Worker), which is what would keep made-up scores and near copies out of the database altogether
+- Not built: a RuVector memory for the Coach

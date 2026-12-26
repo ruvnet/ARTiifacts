@@ -8,6 +8,7 @@
 import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { chromeArgs, ROOT } from './lib/browser.mjs';
+import { dayNumber } from '../web/src/levels/endless.js';
 
 const site = (process.argv[2] || 'https://terds.ruv.io').replace(/\/+$/, '');
 const outDir = path.join(ROOT, 'artifacts/visual/v14-live');
@@ -58,7 +59,7 @@ async function visit(tag, phone) {
   s = await look();
   check(`${tag}: the first level is won, and its stars are pictures that loaded`, result && result.won && s.stars.n === 6 && s.stars.drawn === 6 && s.stars.lit === result.stars * 2 && s.stars.old === 0, { result, stars: s.stars });
   if (phone) check(`${tag}: nothing that can be pressed is in the added part`, s.lowest <= 812.5, s.lowest);
-  const board = await page.evaluate(async () => { const b = globalThis.__terd.board(); const r = await fetch(`./api/daily?day=${b.day}&sim=${b.sim}`, { cache: 'no-store' }); return { status: r.status, body: await r.json(), sim: b.sim }; });
+  const board = await page.evaluate(async (day) => { const b = globalThis.__terd.board(); const r = await fetch(`./api/daily?day=${day}&sim=${b.sim}`, { cache: 'no-store' }); return { status: r.status, body: await r.json(), sim: b.sim }; }, dayNumber(new Date()));
   check(`${tag}: today's board answers`, board.status === 200 && board.body.ok === true && Array.isArray(board.body.rows), board);
   check(`${tag}: no errors (${errors.length})`, errors.length === 0, errors.join(' | '));
   await context.close();
