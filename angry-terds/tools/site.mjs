@@ -7,6 +7,9 @@
 //   index.html            the build's page with the site's own lines in its head, and the script that starts sw.js
 //   files.json            every file with its size and SHA-256. The Worker (deploy/worker.js) and the service
 //                         worker serve a file only if it matches this list.
+//   _worker/              the Worker's own modules (deploy/worker.js, deploy/daily.js), so that a release is one
+//                         commit: the site and the script that serves it. They are listed in files.json ("worker"
+//                         names them, the main module first) and are not part of what a device keeps for offline play.
 // The game's own files (app.js, three.js, core.wasm, art, audio) are byte for byte those of the build.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -61,10 +64,17 @@ if (fs.existsSync(extra)) {
   fs.writeFileSync(path.join(out, 'sw.js'), worker.replace('/*__BUILD__*/', build).replace('/*__FILES__*/{}', JSON.stringify(rows())));
 }
 
+// ---------------------------------------------------------------- the Worker's own modules
+// Copied in after the service worker's list was made: a device does not store them, and a release that changes only
+// the Worker keeps the build's name, so nobody's stored game is fetched again for it.
+const MODULES = ['worker.js', 'daily.js'];
+fs.mkdirSync(path.join(out, '_worker'), { recursive: true });
+for (const name of MODULES) fs.copyFileSync(path.join(ROOT, 'deploy', name), path.join(out, '_worker', name));
+
 // ---------------------------------------------------------------- the list
 const list = {};
 let total = 0;
 for (const rel of walk(out)) { const buf = fs.readFileSync(path.join(out, rel)); list[rel] = { bytes: buf.length, sha256: sha(buf) }; total += buf.length; }
-const text = JSON.stringify({ site: SITE.url, build: build || null, files: list }, null, 1) + '\n';
+const text = JSON.stringify({ site: SITE.url, build: build || null, worker: MODULES.map((name) => '_worker/' + name), files: list }, null, 1) + '\n';
 fs.writeFileSync(path.join(out, 'files.json'), text);
 console.log(`site/ ${Object.keys(list).length} files, ${(total / 1048576).toFixed(2)} MB${build ? ', build ' + build : ', no offline parts (web/site/ is missing)'}\n  files.json sha256 ${sha(text)}`);

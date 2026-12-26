@@ -9,6 +9,8 @@ const whole = (v, hi = 1e9) => Math.max(0, Math.min(hi, v | 0));
 // A seed is the clock's seconds when a run began: past a billion since 2001, so it is not held under `whole`'s ceiling.
 const seedOf = (v) => (Number.isFinite(+v) ? +v >>> 0 : 0);
 const zeros = (n) => new Array(n).fill(0);
+/** A replay code as it is kept in a save: its shape only. Whoever uses it reads it with unpackReplay, which checks the rest. */
+const codeOf = (v) => (typeof v === 'string' && v.length <= 1800 && /^ATR1\.[A-Za-z0-9_-]+$/.test(v) ? v : '');
 
 /** The stars and best scores of one version of the levels: 0 the originals, 1 Remix, 2 Twist. */
 export const recordOf = (save, mode) => (mode ? save.more[mode - 1] : save);
@@ -33,7 +35,7 @@ function fromV1(data) {
 export function loadSave(ids, seed = null) {
   const n = ids.length;
   const save = { v: 2, stars: zeros(n), best: zeros(n), more: [{ stars: zeros(n), best: zeros(n) }, { stars: zeros(n), best: zeros(n) }], unlocked: 1,
-    endless: { stage: 0, score: 0, run: null }, daily: { last: -1, streak: 0, stars: 0, best: 0 },
+    endless: { stage: 0, score: 0, run: null }, daily: { last: -1, streak: 0, stars: 0, best: 0, code: '', posted: 0 },
     sound: true, music: true, haptics: true, player: false, tutorial: 0, prefer: 'auto' };
   let data = seed;
   if (!data) {
@@ -53,7 +55,8 @@ export function loadSave(ids, seed = null) {
     save.endless.stage = whole(e.stage); save.endless.score = whole(e.score);
     if (e.run && e.run.hearts > 0 && e.run.n > 0) save.endless.run = { seed: seedOf(e.run.seed), n: whole(e.run.n), hearts: whole(e.run.hearts, 3), score: whole(e.run.score) };
   }
-  if (d) save.daily = { last: Number.isFinite(d.last) ? d.last | 0 : -1, streak: whole(d.streak), stars: whole(d.stars, 3), best: whole(d.best) };
+  // code: the best game of day `last` as a replay code, for the Daily board; posted: the score of it the board has
+  if (d) save.daily = { last: Number.isFinite(d.last) ? d.last | 0 : -1, streak: whole(d.streak), stars: whole(d.stars, 3), best: whole(d.best), code: codeOf(d.code), posted: whole(d.posted) };
   save.sound = data.sound !== false;
   save.music = data.music !== false;
   save.haptics = data.haptics !== false;

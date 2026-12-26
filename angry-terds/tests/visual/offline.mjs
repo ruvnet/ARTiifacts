@@ -92,10 +92,13 @@ const kept = await T(async (name) => {
     have.add(rel);
     if (!list[rel] || hex(await crypto.subtle.digest('SHA-256', body)) !== list[rel].sha256) bad.push(rel);
   }
-  return { bad, n: have.size, missing: Object.keys(list).filter((rel) => !have.has(rel) && rel !== 'sw.js'), list: hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))) };
+  // the Worker's own modules (_worker/) are part of a release, served like any file, and not something a device keeps
+  const own = Object.keys(list).filter((rel) => rel.startsWith('_worker/'));
+  return { bad, n: have.size, missing: Object.keys(list).filter((rel) => !have.has(rel) && rel !== 'sw.js' && !own.includes(rel)), own, ownKept: own.filter((rel) => have.has(rel)), list: hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))) };
 }, 'terds-' + first.build);
 check('every stored file is byte for byte the release\'s', kept.bad.length === 0 && kept.missing.length === 0, JSON.stringify(kept).slice(0, 300));
 check('and the release\'s list is there to check against, the one the Worker is pinned to', kept.list === first.list, kept.list);
+check('the release carries the Worker\'s own two modules, and the device does not store them', kept.own.join() === '_worker/daily.js,_worker/worker.js' && kept.ownKept.length === 0 && (await T(async () => (await fetch('_worker/daily.js', { cache: 'no-store' })).text())) === fs.readFileSync(path.join(ROOT, 'deploy/daily.js'), 'utf8'), JSON.stringify([kept.own, kept.ownKept]));
 // a page answered from the device is held to the same policy as one answered by the Worker
 const policy = await T(async (name) => { const page = await (await caches.open(name)).match('/index.html'); return { csp: page.headers.get('content-security-policy'), sniff: page.headers.get('x-content-type-options'), type: page.headers.get('content-type') }; }, 'terds-' + first.build);
 check('the stored page keeps the policy it was sent with', /default-src 'self'/.test(policy.csp || '') && policy.sniff === 'nosniff' && /^text\/html/.test(policy.type), JSON.stringify(policy).slice(0, 160));

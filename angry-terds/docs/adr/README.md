@@ -35,6 +35,7 @@ All dated 2026-12-25. Accepted unless marked; ADR-009 is superseded by ADR-013, 
 | [ADR-029](ADR-029-the-title-fits-any-frame.md) | The title fits any frame | ADR-011, ADR-013 |
 | [ADR-030](ADR-030-a-site-of-its-own-served-from-one-pinned-commit.md) | A site of its own, served from one pinned commit | ADR-019, ADR-023 |
 | [ADR-031](ADR-031-offline-play-one-store-per-build.md) | Offline play: one store per build, nothing kept unchecked | ADR-019, ADR-030 |
+| [ADR-032](ADR-032-a-public-daily-board-rows-are-replays.md) | A public Daily board on the site: a row is a replay, and every device confirms what it shows | ADR-021, ADR-023, ADR-030, ADR-031 |
 
 ## Dependency list
 
@@ -71,3 +72,4 @@ Direct prerequisites (the table above also lists non-blocking relations).
 - ADR-029: ADR-011, ADR-013
 - ADR-030: ADR-019, ADR-023
 - ADR-031: ADR-019, ADR-030
+- ADR-032: ADR-021, ADR-023, ADR-030, ADR-031

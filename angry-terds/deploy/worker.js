@@ -11,7 +11,8 @@
 //   roll back: set the two values of the release before
 //
 // Bindings: FILES (KV namespace), REPO ("owner/name"), SITE_PATH (the site's folder in the repository, default "site"),
-// SITE_SHA (40 hex), MANIFEST_SHA256 (64 hex).
+// SITE_SHA (40 hex), MANIFEST_SHA256 (64 hex). The Daily board under /api/ is daily.js, with bindings of its own.
+import { daily } from './daily.js';
 
 const TYPES = {
   html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', json: 'application/json; charset=utf-8', webmanifest: 'application/manifest+json; charset=utf-8',
@@ -72,6 +73,7 @@ async function serve(request, env, ctx) {
   const url = new URL(request.url);
   // plain http is sent on to https: a service worker (offline play) only runs there
   if (url.protocol === 'http:') { url.protocol = 'https:'; return new Response(null, { status: 301, headers: { location: url.href, 'cache-control': 'public, max-age=3600' } }); }
+  if (url.pathname.startsWith('/api/')) return daily(request, env, ctx, url);   // the Daily board: the only thing here that is not a file
   if (request.method !== 'GET' && request.method !== 'HEAD') return plain('Method not allowed', 405, { allow: 'GET, HEAD' });
   let path;
   try { path = decodeURIComponent(url.pathname).slice(1); } catch { return plain('Not found', 404); }

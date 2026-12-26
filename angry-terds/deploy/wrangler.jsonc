@@ -7,10 +7,15 @@
   "workers_dev": false,
   "routes": [{ "pattern": "terds.ruv.io", "custom_domain": true }],
   "kv_namespaces": [{ "binding": "FILES", "id": "bf0f2af6658145439fee9317a0f866a4" }],
+  // the Daily board (daily.js): its rows, and a limit on posts from one address
+  "d1_databases": [{ "binding": "DB", "database_name": "angry-terds-daily", "database_id": "b33421e4-5ab3-4971-911b-551fe2f9c7b1" }],
+  "ratelimits": [{ "name": "RATE", "namespace_id": "8301", "simple": { "limit": 20, "period": 60 } }],
   "vars": {
     "REPO": "ruvnet/ARTiifacts",
     "SITE_PATH": "angry-terds/site",
     "SITE_SHA": "c73511a3603703768714a016edbc0802c3dce94a",
-    "MANIFEST_SHA256": "7217fd4f35691bbe986d71c43417e72b8079a53ae85b45ef4a669a40a576d48f"
+    "MANIFEST_SHA256": "7217fd4f35691bbe986d71c43417e72b8079a53ae85b45ef4a669a40a576d48f",
+    // the rules (tools/build.mjs prints "rules ...") of the releases that have a Daily board, separated by commas
+    "SIMS": "51145932"
   }
 }

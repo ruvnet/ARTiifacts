@@ -10,6 +10,7 @@
 //        --greybox  use primitive stand-ins for the 3D art modules; --art 3d  the procedural 3D art; --synth  no recordings
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { build } from 'esbuild';
 import { ROOT, THREE_VERSION } from './lib/config.mjs';
 
@@ -42,6 +43,16 @@ const MAP = like('monkey_head');                                       // the le
 const sizeOf = (file) => fs.statSync(file).size;
 const artRow = (n) => [`art/${n}.webp`, sizeOf(at('web/assets', n + '.webp'))];
 const wasmFile = at('web/wasm/terd_core.wasm');
+// The rules of the game as a fingerprint: the physics core and every file of the simulation and the stages. A game
+// recorded under one set of rules can only be played back under the same, so the Daily board keeps a board per
+// fingerprint (web/src/board.js, deploy/daily.js). A change to pictures, sound or screens leaves it as it is.
+const SIM = (() => {
+  const hash = crypto.createHash('sha256');
+  const files = ['web/src/sim', 'web/src/levels'].flatMap((dir) => fs.readdirSync(at(dir)).filter((f) => f.endsWith('.js')).sort().map((f) => dir + '/' + f));
+  for (const file of files) { hash.update(file + '\0'); hash.update(fs.readFileSync(at(file))); hash.update('\0'); }
+  hash.update(fs.readFileSync(wasmFile));
+  return hash.digest('hex').slice(0, 8);
+})();
 const groups = { start: [['core.wasm', sizeOf(wasmFile)], ...[...START, ...MAP].map(artRow)] };
 for (const [name, list] of Object.entries(PARTS)) groups[name] = fresh(list).map(artRow);
 const shipped = new Set(Object.values(groups).flat().map(([p]) => p)), leftOut = ALL.filter((n) => !shipped.has(`art/${n}.webp`));
@@ -55,8 +66,8 @@ const modules = (three) => ({
   name: 'terd-modules',
   setup(b) {
     b.onResolve({ filter: /^three(\/webgpu|\/tsl)?$/ }, () => three);
-    const virtual = { 'terd-assets': () => `export const META = ${JSON.stringify(META)};\n`, 'terd-audio': () => `export const MANIFEST = ${JSON.stringify(audioManifest)};\n` };
-    b.onResolve({ filter: /^terd-(assets|audio)$/ }, (a) => ({ path: a.path, namespace: 'terd' }));
+    const virtual = { 'terd-assets': () => `export const META = ${JSON.stringify(META)};\n`, 'terd-audio': () => `export const MANIFEST = ${JSON.stringify(audioManifest)};\n`, 'terd-sim': () => `export const SIM = ${JSON.stringify(SIM)};\n` };
+    b.onResolve({ filter: /^terd-(assets|audio|sim)$/ }, (a) => ({ path: a.path, namespace: 'terd' }));
     b.onLoad({ filter: /.*/, namespace: 'terd' }, (a) => ({ contents: virtual[a.path](), loader: 'js' }));
     b.onResolve({ filter: /\/render\/art\.js$/ }, (a) => (art3d ? { path: path.resolve(a.resolveDir, a.path.replace(/art\.js$/, 'art3d.js')) } : null));
     b.onResolve({ filter: /\/render\/(creatures|foes|world|world-extra|vfx)\.js$/ }, (a) => {
@@ -114,6 +125,6 @@ if (single) {
   fs.mkdirSync(path.join(out, 'audio')); for (const n of audioFiles) fs.copyFileSync(path.join(audioDir, n + '.mp3'), path.join(out, 'audio', n + '.mp3'));
   const sum = (g) => groups[g].reduce((n, [, b]) => n + b, 0);
   console.log(`dist/ index.html ${kb(html.length)}, app.js ${kb(app.length)}, three.js ${kb(vendor.length)} (${names.size} names), core.wasm ${kb(sizeOf(wasmFile))}, `
-    + `${shipped.size - 1} sprites, ${audioFiles.length} recordings${art3d ? ', 3d art' : ''}\n  groups: ${Object.keys(groups).map((g) => `${g} ${kb(sum(g))}`).join(', ')}; not shipped: ${leftOut.join(' ') || 'nothing'}`);
+    + `${shipped.size - 1} sprites, ${audioFiles.length} recordings${art3d ? ', 3d art' : ''}\n  groups: ${Object.keys(groups).map((g) => `${g} ${kb(sum(g))}`).join(', ')}; not shipped: ${leftOut.join(' ') || 'nothing'}\n  rules ${SIM}`);
 }
 if (usedStubs.length) console.log(`  GREYBOX stand-ins: ${[...new Set(usedStubs)].join(', ')}`);

@@ -27,12 +27,17 @@ import { askForLevel, gone, sampler, sorry } from './ask.js';
 import { askCoach, lineFor, outcome, think } from './coach.js';
 import { askDecree, decreeStage, fair, kept, playerRecord, ruleLine, terms } from './decree.js';
 import { createOffline, offlineWords } from './offline.js';
+import { createBoard, confirmRows, boardWords } from './board.js';
+import { SIM } from 'terd-sim';
 
 const TEST = !!globalThis.__TERD_TEST__;
 const KEY_AIM = { ArrowUp: [0.035, 0], ArrowDown: [-0.035, 0], ArrowRight: [0, 0.03], ArrowLeft: [0, -0.03] };
 // what is on: a level (its place in the list and its version) or a stage of Endless or the Daily one
 const app = { screen: 'title', kind: 'level', level: -1, mode: 0, stage: null, tier: 1, backend: '', selected: 0, mapMode: 0 };
 let offline = null;                                                              // offline play, on the site only
+/** The Daily board, on the site only: the way to its server, the sheet that is open, what was confirmed, a core to confirm on. */
+let board = null, boardView = null, bench3 = null;
+const confirmed = new Map();
 const IDS = LEVELS.map((l) => l.id);
 const PAGES = PAGE_NAMES.map((name, p) => ({ name, world: LEVELS[p * PAGE].world, levels: Array.from({ length: PAGE }, (_, k) => p * PAGE + k) }));
 let core, renderer, rig, game, ui, save, title = null;
@@ -529,8 +534,13 @@ const handlers = {
     else if (act === 'levelcode') openWorkshop(showCodes);
     else if (act === 'rebuild') { const { build } = app; openWorkshop(() => editor.replace(build)); }
     else if (act === 'back') endWatch();
+    else if (act === 'board') openBoard(app.day, 'result');
     else restart();                                                               // again, or the next stage of a run
   },
+  board: () => openBoard(today()),
+  boardPost: postToBoard,
+  boardClose: () => closeBoard(),
+  boardWatch: watchRow,
   trophies: () => {
     const rows = WORLD_NAMES.map((name, w) => {
       const idx = LEVELS.map((l, i) => (l.world === w ? i : -1)).filter((i) => i >= 0);
@@ -590,11 +600,80 @@ function endOfEndless(r, left) {
 function endOfDaily(r, left) {
   const d = save.daily;
   if (r.won) {
-    if (d.last !== app.day) { d.streak = streakOn(app.day, d.last, d.streak); d.last = app.day; d.stars = 0; d.best = 0; }
+    if (d.last !== app.day) { d.streak = streakOn(app.day, d.last, d.streak); d.last = app.day; d.stars = 0; d.best = 0; d.code = ''; d.posted = 0; }
     d.stars = Math.max(d.stars, r.stars); d.best = Math.max(d.best, r.score);
+    // the best game of the day that fits a code is what the board can be given (a game left standing too long does not fit)
+    if (validTape(lastGame.tape) && r.score > codeScore(d.code)) d.code = packReplay(lastGame);
   }
   return { heading: r.won ? CHEER[r.stars] : 'Squeaky clean', sub: r.won ? `Daily streak: ${d.streak} ${d.streak === 1 ? 'day' : 'days'}. A new stage tomorrow.` : leftLine(left), retry: r.won, note: r.won && r.score >= d.best ? 'Best today' : '',
-    main: r.won ? { label: 'DONE', icon: 'next', act: 'title' } : { label: 'RETRY', icon: 'retry', act: 'retry' } };
+    main: r.won ? { label: 'DONE', icon: 'next', act: 'title' } : { label: 'RETRY', icon: 'retry', act: 'retry' }, more: board ? { label: 'DAILY BOARD', act: 'board' } : null };
+}
+
+// ---------------------------------------------------------------- the Daily board (the site only)
+/** The score a replay code claims, 0 if it is not one. */
+const codeScore = (code) => (code ? unpackReplay(code)?.score ?? 0 : 0);
+/** True if this device has a game of that day that beats what it has posted. */
+const canPost = (day) => !!board && save.daily.last === day && codeScore(save.daily.code) > save.daily.posted;
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+/**
+ * Opens the board of a day. The rows come from the server as replay codes; each is played back on a core of its own
+ * before it counts, best first, a row a turn. `back` is the sheet to go back to, `note` a line to keep on show.
+ */
+async function openBoard(day = today(), back = null, note = '') {
+  if (!board) return;
+  if (boardView && boardView.run) boardView.run.stop();
+  const view = boardView = { day, back, rows: [], run: null, me: null };
+  const mine = () => canPost(day);
+  ui.showBoard({ what: `Everyone's best on ${day === today() ? 'today\'s' : 'that day\'s'} stage. Tap a score to watch it.`, status: note || 'Fetching the scores', post: mine() });
+  let rows;
+  try {
+    [rows, view.me] = await Promise.all([board.load(day), board.me()]);
+    bench3 ??= await core.twin();
+  } catch (e) { if (boardView === view) ui.boardStatus(boardWords(e), true); return; }
+  if (boardView !== view) return;                                                 // closed or opened again while the answer was on its way
+  if (!rows.length) { ui.boardStatus(note || (mine() ? 'No scores yet. Yours can be the first.' : 'No scores yet. Beat the stage to post one.')); return; }
+  const stage = dailyStage(day);
+  const holds = (row) => { const { session, ok } = runTape(bench3, stage, row.tape); return ok && !!session.result && session.result.won && session.result.score === row.score; };
+  view.run = confirmRows(rows, { holds, known: confirmed, later: (fn) => setTimeout(fn, TEST ? 0 : 30), show: ({ rows: list, dropped, unchecked, done }) => {
+    if (boardView !== view) return;
+    view.rows = list;
+    ui.boardRows(list.map((r) => ({ name: r.name, score: r.score, state: r.state, me: r.who === view.me })));
+    if (!done) { ui.boardStatus('Playing the throws back'); return; }
+    // the place is counted among the rows this device has confirmed, not taken from the server's word
+    const place = list.findIndex((r) => r.who === view.me), posted = !!note;
+    const words = [note, place >= 0 ? `You are number ${place + 1}.` : posted ? 'Your score is below the ones shown.' : '',
+      dropped ? `${count(dropped, 'score', 'scores')} did not hold up when played back.` : '', unchecked ? `${count(unchecked, 'more score was', 'more scores were')} not checked.` : ''];
+    ui.boardStatus(words.filter(Boolean).join(' ') || (list.length ? '' : 'No score on the board held up.'));
+  } });
+}
+/** Leaves the board: back to the sheet it was opened from, or (to watch a row) to nothing. */
+function closeBoard(restore = true) {
+  const view = boardView;
+  boardView = null;
+  if (view && view.run) view.run.stop();
+  if (restore) ui.modal(view && view.back === 'result' ? 'result' : null);
+}
+/** Posts this device's best game of the day, then shows the board again with its place on it. */
+async function postToBoard() {
+  const view = boardView, d = save.daily;
+  if (!board || !view || !canPost(view.day)) return;
+  const code = d.code, score = codeScore(code);
+  ui.boardPost(true, true); ui.boardStatus('Posting');
+  try {
+    await board.post(code);
+    confirmed.set(code, true);                                                    // this device played that game itself
+    if (save.daily.last === view.day) { save.daily.posted = Math.max(save.daily.posted, score); persist(); }
+    if (boardView === view) await openBoard(view.day, view.back, 'Posted.');
+  } catch (e) {
+    if (boardView === view) { ui.boardPost(true, false); ui.boardStatus(boardWords(e), true); }
+  }
+}
+/** Watches the game behind a confirmed row, and comes back to the board afterwards. */
+function watchRow(i) {
+  const view = boardView, row = view && view.rows[i];
+  if (!row || row.state !== 'ok') return;
+  closeBoard(false);
+  watchGame({ stage: dailyStage(view.day), tape: row.tape, claimed: row.score, from: 'board', day: view.day });
 }
 
 /** A level from the Workshop or from a code. The builder's own win is the proof that goes into its code. */
@@ -618,6 +697,7 @@ function endWatch() {
   const show = app.show || {};
   if (show.back) { lastGame = show.back; }
   if (show.from === 'bench') openWorkshop(); else if (show.from === 'levels') showLevels(); else showTitle();
+  if (show.from === 'board') openBoard(show.day);
 }
 
 function onEnd(result, enemiesLeft) {
@@ -761,6 +841,9 @@ async function boot(hot) {
   // The site keeps the whole game for offline play (offline.js). Inside Claude there is nothing to keep it with: null.
   offline = createOffline(globalThis.terdSite, { onChange: (state) => ui.setOffline(offlineWords(state)) });
   if (offline) { globalThis.terdSite.started = true; offline.look().then(() => { if (!TEST) offline.save(); }); }
+  // The Daily board lives on the site's own server. Inside Claude a page has no network of its own: null, and no way in is shown.
+  board = createBoard(globalThis.terdSite, { sim: SIM });
+  ui.setBoard(!!board);
   // A republish reloads the page for anyone playing: hand progress and the current level across it.
   const h = globalThis.claude && globalThis.claude.hot;
   if (h && h.snapshot) h.snapshot(() => ({ save: packSave(save, IDS), screen: hotScreen(), kind: app.kind, level: app.level, id: IDS[app.level], mode: app.mode }));
@@ -895,4 +978,9 @@ globalThis.__terd = {
   /** Offline play (the site only): its state, and saving the rest now. */
   offline: () => (offline ? { ...offline.state, words: offline.words() } : null),
   offlineSave: () => (offline ? offline.save({ asked: true }).then((state) => ({ ...state })) : null),
+  /** The Daily board (the site only): what its sheet shows; opening it for a day. null where there is no board. */
+  board: () => (board ? { open: !document.getElementById('board').hidden, day: boardView ? boardView.day : null, sim: SIM, status: document.getElementById('board-status').textContent, bad: document.getElementById('board-status').classList.contains('bad'),
+    post: !document.getElementById('btn-board-post').hidden, door: !document.getElementById('btn-trophies-board').hidden,
+    rows: [...document.querySelectorAll('#board-list button')].map((b) => ({ place: b.children[0].textContent, name: b.children[1].textContent, score: b.children[2].textContent, state: b.className })) } : null),
+  boardOpen: (day) => openBoard(day),
 };

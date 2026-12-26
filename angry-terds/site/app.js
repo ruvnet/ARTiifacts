@@ -424,13 +424,13 @@ function thud(v, at3, gain) {
   tone(v, { at: at3, f: [230, 90], dur: 0.2, gain, type: "triangle" });
   burst(v, at3, 0.11, [900, 250], gain, 0.8, "lowpass");
 }
-function crumble(v, rnd, at3, count, cut, gain) {
-  for (let i = 0; i < count; i++) {
-    burst(v, at3 + i * 0.045 + rnd() * 0.02, 0.05 + rnd() * 0.05, cut * (0.6 + rnd() * 0.8), gain * (1 - i / (count + 2)), 2.5);
+function crumble(v, rnd, at3, count2, cut, gain) {
+  for (let i = 0; i < count2; i++) {
+    burst(v, at3 + i * 0.045 + rnd() * 0.02, 0.05 + rnd() * 0.05, cut * (0.6 + rnd() * 0.8), gain * (1 - i / (count2 + 2)), 2.5);
   }
 }
-function bubbles(v, rnd, count) {
-  for (let i = 0; i < count; i++) {
+function bubbles(v, rnd, count2) {
+  for (let i = 0; i < count2; i++) {
     const f = 420 + i * 95 + rnd() * 160;
     ping(v, i * 0.055, [f, f * 1.9], 0.07, 0.4);
   }
@@ -2696,15 +2696,15 @@ var Session = class {
   }
   step() {
     this.core.step();
-    const count = this.core.eventCount;
-    this.#noteKills(count);
+    const count2 = this.core.eventCount;
+    this.#noteKills(count2);
     if (this.phase === "flight" && this.pickups.length) this.#collect();
     if (!this.result) this.#advance();
-    return count;
+    return count2;
   }
-  #noteKills(count) {
+  #noteKills(count2) {
     const events = this.core.events;
-    for (let i = 0; i < count; i += 1) {
+    for (let i = 0; i < count2; i += 1) {
       if (events[i * STRIDE_EVENT] === EVT.KILL) this.#lastKillFrame = this.core.frame;
     }
   }
@@ -5555,13 +5555,13 @@ function makeGeometries() {
   };
 }
 var CAPACITY = { drop: 260, puff: 100, unlit: 100, glow: 40, chip: 80, rock: 46, shard: 36, bubble: 34, cap: 4 };
-function makeInstanced(geo, mat2, count, scene) {
-  const im = new THREE6.InstancedMesh(geo, mat2, count);
+function makeInstanced(geo, mat2, count2, scene) {
+  const im = new THREE6.InstancedMesh(geo, mat2, count2);
   im.frustumCulled = false;
   im.castShadow = false;
   im.receiveShadow = false;
   const zero = new THREE6.Matrix4().makeScale(0, 0, 0), white = new THREE6.Color(1, 1, 1);
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < count2; i++) {
     im.setMatrixAt(i, zero);
     im.setColorAt(i, white);
   }
@@ -5589,7 +5589,7 @@ function createVfx(scene, { tier = 1 } = {}) {
   const S = new Float32Array(STRIDE);
   const _m2 = new THREE6.Matrix4(), _p2 = new THREE6.Vector3(), _s2 = new THREE6.Vector3(), _qt = new THREE6.Quaternion();
   const _e2 = new THREE6.Euler(), _c2 = new THREE6.Color();
-  const count = (n) => Math.max(1, Math.round(n * q));
+  const count2 = (n) => Math.max(1, Math.round(n * q));
   const R = (lo, hi) => lo + (hi - lo) * rng2();
   const pick2 = (list) => list[rng2() * list.length | 0];
   function begin(x, y, z, ttl, size, mode = BALL) {
@@ -5655,7 +5655,7 @@ function createVfx(scene, { tier = 1 } = {}) {
     spawn(P.bubble, color, 1.1);
   }
   function ringAt(x, y, radius, color, thick, ttl, z = 0.8, squash = 1) {
-    const n = Math.max(20, count(36));
+    const n = Math.max(20, count2(36));
     for (let i = 0; i < n; i++) {
       begin(x, y, z, ttl, thick, RING);
       size3(TAU3 / n * 1.12, thick, 0.05);
@@ -5692,7 +5692,7 @@ function createVfx(scene, { tier = 1 } = {}) {
     }
   }
   function splatDrops(x, y, nx, ny, kind, k, s) {
-    const ang = Math.atan2(ny, nx), n = count((10 + 9 * s) * (kind >= 6 ? 0.5 : 1));
+    const ang = Math.atan2(ny, nx), n = count2((10 + 9 * s) * (kind >= 6 ? 0.5 : 1));
     for (let i = 0; i < n; i++) {
       const big = i < n * 0.3, dir = ang + R(-1.45, 1.45);
       const size = (big ? R(0.45, 0.62) : R(0.2, 0.36)) * k;
@@ -5713,20 +5713,20 @@ function createVfx(scene, { tier = 1 } = {}) {
     spawn(P.drop, 16777215, 1.6);
   }
   function extrasSpit(x, y, nx, ny, kind, k) {
-    for (let i = count(5); i > 0; i--) bubble2(x + nx * 0.3 + R(-0.5, 0.5), y + ny * 0.3 + R(-0.3, 0.4), 0.95, R(0.22, 0.42) * k, GOO_LIGHT[kind], R(0.4, 0.8), R(0.4, 1.1));
+    for (let i = count2(5); i > 0; i--) bubble2(x + nx * 0.3 + R(-0.5, 0.5), y + ny * 0.3 + R(-0.3, 0.4), 0.95, R(0.22, 0.42) * k, GOO_LIGHT[kind], R(0.4, 0.8), R(0.4, 1.1));
   }
   function extrasChunks(x, y, nx, ny, colors, n) {
-    for (let i = count(n); i > 0; i--) chunk(P.rock, x, y + 0.1, nx * 3 + R(-3, 3), ny * 3 + R(1, 5), pick2(colors), R(0.16, 0.28), R(0.8, 1.2));
+    for (let i = count2(n); i > 0; i--) chunk(P.rock, x, y + 0.1, nx * 3 + R(-3, 3), ny * 3 + R(1, 5), pick2(colors), R(0.16, 0.28), R(0.8, 1.2));
   }
   function splatExtras(x, y, nx, ny, kind, k) {
     if (kind === 1 || kind === 6) extrasSpit(x, y, nx, ny, kind, k);
     else if (kind === 3) extrasChunks(x, y, nx, ny, [PAL.hurlChunk, PAL.hurlChunk2], 9);
     else if (kind === 4) {
       extrasChunks(x, y, nx, ny, [PAL.dung, 7033394, PAL.dungDark], 8);
-      for (let i = count(9); i > 0; i--) straw(x, y + 0.1, nx * 3 + R(-4, 4), ny * 3 + R(1, 5));
-      for (let i = count(5); i > 0; i--) puff(x, y + 0.1, 0.8, R(-3, 3), R(0, 1.6), R(0.5, 0.9), 10191456, R(0.5, 0.9));
+      for (let i = count2(9); i > 0; i--) straw(x, y + 0.1, nx * 3 + R(-4, 4), ny * 3 + R(1, 5));
+      for (let i = count2(5); i > 0; i--) puff(x, y + 0.1, 0.8, R(-3, 3), R(0, 1.6), R(0.5, 0.9), 10191456, R(0.5, 0.9));
     } else if (kind === 5) {
-      for (let i = count(6); i > 0; i--) puff(x + R(-0.4, 0.4), y + R(0, 0.3), 0.85, R(-0.8, 0.8), R(0.8, 2), R(0.35, 0.65), 11125818, R(0.8, 1.3), R(0, 0.15));
+      for (let i = count2(6); i > 0; i--) puff(x + R(-0.4, 0.4), y + R(0, 0.3), 0.85, R(-0.8, 0.8), R(0.8, 2), R(0.35, 0.65), 11125818, R(0.8, 1.3), R(0, 0.15));
     }
   }
   function straw(x, y, vx, vy) {
@@ -5879,7 +5879,7 @@ function createVfx(scene, { tier = 1 } = {}) {
   }
   function debris(x, y, mat2, shape2, w = 1, h = 1, angle = 0) {
     const area = Math.max(0.05, w * (shape2 === 1 ? w : h));
-    const n = count(clamp2(7 + area * 12, 8, 24));
+    const n = count2(clamp2(7 + area * 12, 8, 24));
     const c = Math.cos(angle), s = Math.sin(angle);
     const make2 = mat2 === 1 ? glassPiece : mat2 === 2 ? stonePiece : woodPiece;
     for (let i = 0; i < n; i++) {
@@ -5887,10 +5887,10 @@ function createVfx(scene, { tier = 1 } = {}) {
       const px = x + c * lx - s * ly, py = Math.max(0.1, y + s * lx + c * ly);
       make2(px, py, (px - x) * 3 + R(-2.6, 2.6), (py - y) * 2 + R(1.5, 5.5), i);
     }
-    if (mat2 === 0) for (let i = count(3); i > 0; i--) puff(x + R(-0.3, 0.3), y, 0.5, R(-1, 1), R(0, 0.8), R(0.25, 0.45), 15255962, R(0.35, 0.6));
+    if (mat2 === 0) for (let i = count2(3); i > 0; i--) puff(x + R(-0.3, 0.3), y, 0.5, R(-1, 1), R(0, 0.8), R(0.25, 0.45), 15255962, R(0.35, 0.6));
   }
   function porcelain(x, y, size) {
-    for (let i = count(9 + 8 * size); i > 0; i--) {
+    for (let i = count2(9 + 8 * size); i > 0; i--) {
       const big = i < 5 * size;
       chunk(
         P.rock,
@@ -5908,12 +5908,12 @@ function createVfx(scene, { tier = 1 } = {}) {
     const base = Math.max(0.12, y - 0.45 * size);
     ringAt(x, base + 0.15, 1.6 * size, 2279382, 0.2 * size, 0.5, 0.95, 0.32);
     ringAt(x, base + 0.15, 1 * size, 12580095, 0.12 * size, 0.42, 1, 0.32);
-    for (let i = count(10 + 10 * size); i > 0; i--) {
+    for (let i = count2(10 + 10 * size); i > 0; i--) {
       const d = R(0.24, 0.42) * (0.7 + 0.3 * size);
       droplet(x + R(-0.3, 0.3) * size, base + 0.3, R(0.8, 1), R(0.55, 2.6), R(3.5, 7.5) * (0.75 + 0.25 * size), d, pick2([2279382, 4837614, 10414839]), R(0.5, 0.95));
       if (i % 3 === 0) shine(d);
     }
-    for (let i = count(3 + 2 * size); i > 0; i--) puff(x, base + 0.25, 0.65, R(-2.5, 2.5) * size, R(0, 1.2), R(0.45, 0.75) * size, 16513007, R(0.4, 0.75));
+    for (let i = count2(3 + 2 * size); i > 0; i--) puff(x, base + 0.25, 0.65, R(-2.5, 2.5) * size, R(0, 1.2), R(0.45, 0.75) * size, 16513007, R(0.4, 0.75));
   }
   function poofPotty(x, y) {
     porcelain(x, y, 1);
@@ -5933,10 +5933,10 @@ function createVfx(scene, { tier = 1 } = {}) {
     spawn(P.chip, color);
   }
   function poofPaper(x, y) {
-    for (let i = count(14); i > 0; i--) paper(x + R(-0.3, 0.3), y + R(-0.2, 0.3), 0.42, 0.42, pick2([16777215, PAL.tp, PAL.tpShade]));
-    for (let i = count(7); i > 0; i--) paper(x + R(-0.3, 0.3), y + R(-0.2, 0.3), 0.24, R(1, 1.6), pick2([16777215, PAL.tp]));
-    for (let i = count(5); i > 0; i--) chunk(P.chip, x, y, R(-3, 3), R(2, 5), PAL.tpCore, R(0.14, 0.24), 1);
-    for (let i = count(5); i > 0; i--) puff(x, y, 0.65, R(-2, 2), R(-0.5, 1.5), R(0.4, 0.7), 16775920, R(0.3, 0.6));
+    for (let i = count2(14); i > 0; i--) paper(x + R(-0.3, 0.3), y + R(-0.2, 0.3), 0.42, 0.42, pick2([16777215, PAL.tp, PAL.tpShade]));
+    for (let i = count2(7); i > 0; i--) paper(x + R(-0.3, 0.3), y + R(-0.2, 0.3), 0.24, R(1, 1.6), pick2([16777215, PAL.tp]));
+    for (let i = count2(5); i > 0; i--) chunk(P.chip, x, y, R(-3, 3), R(2, 5), PAL.tpCore, R(0.14, 0.24), 1);
+    for (let i = count2(5); i > 0; i--) puff(x, y, 0.65, R(-2, 2), R(-0.5, 1.5), R(0.4, 0.7), 16775920, R(0.3, 0.6));
   }
   function sprayCap(x, y) {
     begin(x, y + 0.35, 1, 1.7, 0.42, BOUNCE);
@@ -5949,8 +5949,8 @@ function createVfx(scene, { tier = 1 } = {}) {
   function poofSpray(x, y) {
     sprayCap(x, y);
     flashBall(x, y, 0.8, 1.5, 8377599, 1.2, 0.14);
-    for (let i = count(16); i > 0; i--) puff(x + R(-0.25, 0.25), y + R(-0.3, 0.3), R(0.6, 0.95), R(-3.6, 3.6), R(-1.2, 3), R(0.45, 0.95), pick2([9426687, PAL.spray, 13955583]), R(0.6, 1.15));
-    for (let i = count(16); i > 0; i--) droplet(x, y, 1, R(0, TAU3), R(3, 8), R(0.1, 0.18), PAL.sprayDark, R(0.35, 0.65));
+    for (let i = count2(16); i > 0; i--) puff(x + R(-0.25, 0.25), y + R(-0.3, 0.3), R(0.6, 0.95), R(-3.6, 3.6), R(-1.2, 3), R(0.45, 0.95), pick2([9426687, PAL.spray, 13955583]), R(0.6, 1.15));
+    for (let i = count2(16); i > 0; i--) droplet(x, y, 1, R(0, TAU3), R(3, 8), R(0.1, 0.18), PAL.sprayDark, R(0.35, 0.65));
   }
   const POOFS = [poofPotty, poofPaper, poofSpray, poofBoss];
   function poof(x, y, enemyKind) {
@@ -5960,7 +5960,7 @@ function createVfx(scene, { tier = 1 } = {}) {
     ringAt(x, y, radius, 16774084, clamp2(radius * 0.13, 0.12, 0.34), 0.38);
   }
   function sparks(x, y, radius) {
-    for (let i = count(26); i > 0; i--) {
+    for (let i = count2(26); i > 0; i--) {
       const a = R(0, TAU3), v = R(3, 6) * radius;
       begin(x + Math.cos(a) * 0.3, y + Math.sin(a) * 0.3, R(0.85, 1.1), R(0.25, 0.6), 1, STRETCH);
       size3(R(0.3, 0.45), 0.11, 0.11);
@@ -5969,11 +5969,11 @@ function createVfx(scene, { tier = 1 } = {}) {
     }
   }
   function smoke(x, y, radius) {
-    for (let i = count(18); i > 0; i--) {
+    for (let i = count2(18); i > 0; i--) {
       const a = R(0, TAU3), d = R(0.15, 0.6) * radius;
       puff(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7, R(0.55, 0.8), Math.cos(a) * radius * 0.9, R(0.6, 2.2), R(0.16, 0.34) * radius, pick2([5918026, 8023142, 10128516]), R(0.8, 1.5), R(0.08, 0.2));
     }
-    for (let i = count(10); i > 0; i--) fire(x + R(-0.3, 0.3) * radius, y + R(-0.25, 0.25) * radius, radius);
+    for (let i = count2(10); i > 0; i--) fire(x + R(-0.3, 0.3) * radius, y + R(-0.25, 0.25) * radius, radius);
   }
   function fire(x, y, radius) {
     begin(x, y, R(0.95, 1.2), R(0.3, 0.5), R(0.28, 0.46) * radius);
@@ -6031,7 +6031,7 @@ function createVfx(scene, { tier = 1 } = {}) {
     if (kind < 6 && rng2() < 0.7) speedLine(x, y, vx, vy, k);
   }
   function acidPool(x, y, radius, duration) {
-    const n = count(14);
+    const n = count2(14);
     for (let i = 0; i < n; i++) {
       const u = n > 1 ? i / (n - 1) * 2 - 1 : 0;
       begin(x + u * radius * 0.85 + R(-0.15, 0.15), y, R(0.45, 1), duration, 1, POOL);
@@ -6052,7 +6052,7 @@ function createVfx(scene, { tier = 1 } = {}) {
     zone.r = radius;
     zone.acc = 0;
     acidPool(x, zone.y, radius, duration);
-    for (let i = count(14); i > 0; i--) droplet(x, zone.y + 0.15, 0.9, R(0.35, 2.8), R(2, 6), R(0.14, 0.3), pick2([9686060, 13959002]), R(0.5, 0.8));
+    for (let i = count2(14); i > 0; i--) droplet(x, zone.y + 0.15, 0.9, R(0.35, 2.8), R(2, 6), R(0.14, 0.3), pick2([9686060, 13959002]), R(0.5, 0.8));
   }
   function acidFizz(zone, dt) {
     zone.left -= dt;
@@ -6066,13 +6066,13 @@ function createVfx(scene, { tier = 1 } = {}) {
   }
   function dust(x, y, strength = 0.5) {
     const s = clamp2(strength);
-    for (let i = count(4 + 6 * s); i > 0; i--) {
+    for (let i = count2(4 + 6 * s); i > 0; i--) {
       const side = i % 2 ? 1 : -1;
       puff(x + R(-0.2, 0.2), y + R(0, 0.15), R(0.6, 0.9), side * R(0.6, 2.4) * (0.6 + s), R(0, 0.9), R(0.28, 0.5) * (0.7 + 0.7 * s), pick2([14996396, 13876626, 15853256]), R(0.4, 0.8));
     }
   }
   function confetti(x, y) {
-    for (let i = count(46); i > 0; i--) {
+    for (let i = count2(46); i > 0; i--) {
       const a = R(0.35, 2.8), v = R(3, 10);
       begin(x, y, R(0.6, 1.1), R(1.8, 2.8), 1, FLUTTER);
       size3(R(0.2, 0.3), R(0.12, 0.2), 0.03);
@@ -6374,9 +6374,9 @@ function createFx2d(scene) {
       }
     },
     /** A few small pieces knocked off a sprite that is still standing (a block cracking). */
-    chips(name, x, y, w, h, angle = 0, count = 3, tint) {
+    chips(name, x, y, w, h, angle = 0, count2 = 3, tint) {
       const ca = Math.cos(angle), sa = Math.sin(angle);
-      const n = Math.max(1, Math.round(count * quality));
+      const n = Math.max(1, Math.round(count2 * quality));
       for (let i = 0; i < n; i++) {
         const s = rnd(0.16, 0.26), u0 = rnd(0.05, 0.95 - s), v0 = rnd(0.05, 0.95 - s);
         const lx = (u0 + s / 2 - 0.5) * w, ly = (v0 + s / 2 - 0.5) * h;
@@ -6384,16 +6384,16 @@ function createFx2d(scene) {
       }
     },
     /** Painted dust puffs that swell and fade. */
-    puff(x, y, size = 0.6, count = 3, tint = 16777215) {
-      const n = Math.max(1, Math.round(count * quality));
+    puff(x, y, size = 0.6, count2 = 3, tint = 16777215) {
+      const n = Math.max(1, Math.round(count2 * quality));
       for (let i = 0; i < n; i++) {
         const s = size * rnd(0.7, 1.2);
         spawn("puff", 0, 0, 1, 1, x + rnd(-0.25, 0.25) * size, y + rnd(-0.1, 0.2) * size, s, s * 0.86, rnd(-0.5, 0.5), rnd(-1.2, 1.2), rnd(0.3, 1.4), rnd(-1.5, 1.5), rnd(0.45, 0.75), { gravity: 0, grow: 1.5, fade: 0.7, tint, z: 0.3 });
       }
     },
     /** Gold stars thrown out of a point. */
-    stars(x, y, count = 6, power = 6) {
-      const n = Math.max(2, Math.round(count * quality));
+    stars(x, y, count2 = 6, power = 6) {
+      const n = Math.max(2, Math.round(count2 * quality));
       for (let i = 0; i < n; i++) {
         const a = i / n * Math.PI * 2 + rnd(-0.3, 0.3), sp = power * rnd(0.6, 1.1), s = rnd(0.28, 0.46);
         spawn("star", 0, 0, 1, 1, x, y, s, s, rnd(0, 6), Math.cos(a) * sp, Math.sin(a) * sp + 2.5, rnd(-8, 8), rnd(0.7, 1.05), { gravity: 0.7, pop: 1, z: 0.4 });
@@ -6427,8 +6427,8 @@ function createFx2d(scene) {
       spawn("puff", 0, 0, 1, 1, x, y + 0.1, 1.1 * strength + 0.3, 0.5, 0, 0, 1.2, 0, 0.5, { gravity: 0, grow: 1.1, fade: 0.8, tint: PLUNGE[theme], z: 0.58 });
     },
     /** Splinters of ice: the painted shards. */
-    shards(x, y, count = 5, power = 5) {
-      const n = Math.max(2, Math.round(count * quality));
+    shards(x, y, count2 = 5, power = 5) {
+      const n = Math.max(2, Math.round(count2 * quality));
       for (let i = 0; i < n; i++) {
         const a = rnd(0, 6.28), sp = power * rnd(0.4, 1.1), s = rnd(0.2, 0.46);
         spawn(SHARDS[i % 4], 0, 0, 1, 1, x + rnd(-0.2, 0.2), y + rnd(-0.2, 0.2), s, s * 1.05, rnd(0, 6.28), Math.cos(a) * sp, Math.sin(a) * sp + 2, rnd(-10, 10), rnd(0.6, 1), { z: 0.28 });
@@ -6619,9 +6619,9 @@ function createFollower(tau = FOLLOW_TAU_MS, maxLag = FOLLOW_MAX_LAG) {
   let x = 0, y = 0, rx = 0, ry = 0, t = 0, has = false;
   const out = { x: 0, y: 0 }, shot = { x: 0, y: 0 };
   const HIST = 12, hist = Array.from({ length: HIST }, () => ({ t: 0, x: 0, y: 0, rx: 0, ry: 0 }));
-  let count = 0, head = 0;
+  let count2 = 0, head = 0;
   const record = (now) => {
-    if (count && hist[(head + HIST - 1) % HIST].t >= now) return;
+    if (count2 && hist[(head + HIST - 1) % HIST].t >= now) return;
     const e = hist[head];
     e.t = now;
     e.x = x;
@@ -6629,7 +6629,7 @@ function createFollower(tau = FOLLOW_TAU_MS, maxLag = FOLLOW_MAX_LAG) {
     e.rx = rx;
     e.ry = ry;
     head = (head + 1) % HIST;
-    if (count < HIST) count++;
+    if (count2 < HIST) count2++;
   };
   const chase = (now) => {
     const k = 1 - Math.exp(-Math.max(0, now - t) / tau);
@@ -6651,7 +6651,7 @@ function createFollower(tau = FOLLOW_TAU_MS, maxLag = FOLLOW_MAX_LAG) {
   return {
     reset() {
       has = false;
-      count = 0;
+      count2 = 0;
       head = 0;
     },
     /** A new finger position: first catch up with the old one for the time that passed, then aim for the new one. */
@@ -6682,9 +6682,9 @@ function createFollower(tau = FOLLOW_TAU_MS, maxLag = FOLLOW_MAX_LAG) {
     release(now) {
       shot.x = rx;
       shot.y = ry;
-      if (!has || !count) return shot;
-      let pick2 = hist[(head + HIST - count) % HIST];
-      for (let i = 1; i <= count; i++) {
+      if (!has || !count2) return shot;
+      let pick2 = hist[(head + HIST - count2) % HIST];
+      for (let i = 1; i <= count2; i++) {
         const e = hist[(head + HIST - i) % HIST];
         if (e.t <= now - REWIND_MS) {
           pick2 = e;
@@ -6707,14 +6707,14 @@ function pullBand(sx, sy, px, py, maxPx) {
   const dx = px - sx, dy = py - sy, len = Math.hypot(dx, dy), f = len > maxPx ? maxPx / len : 1;
   return { x: sx + dx * f, y: sy + dy * f, power: Math.min(1, len / maxPx) };
 }
-function marchDot(pts, count, i, phase, out) {
-  if (i + 1 >= count) return false;
+function marchDot(pts, count2, i, phase, out) {
+  if (i + 1 >= count2) return false;
   const a = i * 2, b = a + 2;
   out.x = pts[a] + (pts[b] - pts[a]) * phase;
   out.y = pts[a + 1] + (pts[b + 1] - pts[a + 1]) * phase;
-  let s = 1 - (i + phase) / count * 0.5;
+  let s = 1 - (i + phase) / count2 * 0.5;
   if (i === 0) s *= phase;
-  if (i === count - 2) s *= 1 - phase;
+  if (i === count2 - 2) s *= 1 - phase;
   out.s = s;
   return true;
 }
@@ -6728,8 +6728,8 @@ function firstUnbeaten(save2) {
   for (let i = 0; i < open; i++) if (save2.stars[i] === 0) return i;
   return Math.max(0, open - 1);
 }
-function nextUp(save2, count) {
-  if (save2.stars.slice(0, count).every((s) => s > 0)) for (let mode = 1; mode < 3; mode++) {
+function nextUp(save2, count2) {
+  if (save2.stars.slice(0, count2).every((s) => s > 0)) for (let mode = 1; mode < 3; mode++) {
     const i = save2.more[mode - 1].stars.findIndex((s) => s === 0);
     if (i >= 0) return { index: i, mode };
   }
@@ -6848,13 +6848,13 @@ var wrapPi = (a) => {
   while (a < -Math.PI) a += Math.PI * 2;
   return a;
 };
-function makeDots(count, radius, color, opacity, order = 6) {
+function makeDots(count2, radius, color, opacity, order = 6) {
   const mat2 = new THREE14.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
-  const im = new THREE14.InstancedMesh(new THREE14.CircleGeometry(radius, 18), mat2, count);
+  const im = new THREE14.InstancedMesh(new THREE14.CircleGeometry(radius, 18), mat2, count2);
   im.frustumCulled = false;
   im.castShadow = false;
   im.renderOrder = order;
-  for (let i = 0; i < count; i++) im.setMatrixAt(i, _hide);
+  for (let i = 0; i < count2; i++) im.setMatrixAt(i, _hide);
   return im;
 }
 var Game = class {
@@ -7853,8 +7853,8 @@ var Game = class {
       }
     }
     const before = s.phase;
-    const count = s.step();
-    if (count) this.handleEvents(count);
+    const count2 = s.step();
+    if (count2) this.handleEvents(count2);
     this.syncBodies();
     s.pickups.forEach((p, i) => {
       if (p.taken && !p.seen) {
@@ -7929,9 +7929,9 @@ var Game = class {
       this.rig.toOverview(1.6);
     }
   }
-  handleEvents(count) {
+  handleEvents(count2) {
     const ev = this.core.events;
-    for (let k = 0; k < count; k++) {
+    for (let k = 0; k < count2; k++) {
       const i = k * STRIDE_EVENT;
       const type = ev[i], x = ev[i + 1], y = ev[i + 2], a = ev[i + 3], b = ev[i + 4], c = ev[i + 5], d = ev[i + 6], id = ev[i + 7];
       switch (type) {
@@ -8697,7 +8697,14 @@ function createUI(on2) {
     moreLabel: $("btn-more-label"),
     mapNote: $("map-note"),
     tabs: [0, 1, 2].map((m) => $("tab-" + m)),
-    pauseRetry: $("btn-pause-retry")
+    pauseRetry: $("btn-pause-retry"),
+    board: $("board"),
+    boardList: $("board-list"),
+    boardStatus: $("board-status"),
+    boardPost: $("btn-board-post"),
+    boardWhat: $("board-what"),
+    boardFine: $("board-fine"),
+    boardDoor: $("btn-trophies-board")
   };
   const menuBox = el.title.querySelector(".menu"), menuIn = el.title.querySelector(".menu-in");
   function fitMenu() {
@@ -8758,6 +8765,9 @@ function createUI(on2) {
   click("btn-settings", () => api.modal("settings"));
   click("btn-settings-close", () => api.modal(null));
   click("btn-trophies-close", () => api.modal(null));
+  click("btn-trophies-board", () => on2.board());
+  click("btn-board-post", () => on2.boardPost());
+  click("btn-board-close", () => on2.boardClose());
   click("btn-levels-back", () => on2.title());
   click("btn-pause", () => on2.pause());
   click("btn-resume", () => on2.resume());
@@ -8922,6 +8932,8 @@ function createUI(on2) {
       el.result.hidden = name !== "result";
       el.settings.hidden = name !== "settings";
       el.trophies.hidden = name !== "trophies";
+      el.board.hidden = name !== "board";
+      if (name === "board") $("btn-board-close").focus({ preventScroll: true });
       if (name === "settings") $("btn-settings-close").focus({ preventScroll: true });
       if (name === "trophies") $("btn-trophies-close").focus({ preventScroll: true });
       if (name === "pause") $("btn-resume").focus({ preventScroll: true });
@@ -9141,6 +9153,10 @@ function createUI(on2) {
         api.modal(null);
         return true;
       }
+      if (open === "board") {
+        on2.boardClose();
+        return true;
+      }
       return false;
     },
     setHint(text2) {
@@ -9311,6 +9327,51 @@ function createUI(on2) {
       el.trophyTotal.textContent = `${total.stars} of ${total.of} stars. Best scores add up to ${fmt(total.score)}.`;
       api.modal("trophies");
     },
+    // ---- the Daily board (the site only). Everything in a row comes from other players: it is set as text, never as markup.
+    /** Whether there is a board to open from the Trophies sheet. */
+    setBoard(there) {
+      el.boardDoor.hidden = !there;
+    },
+    /** Opens the sheet. rows: [{ name, score, state: 'wait' | 'ok', me }], best first. */
+    showBoard({ what, rows = [], status = "", bad = false, post = false }) {
+      el.boardWhat.textContent = what;
+      api.boardRows(rows);
+      api.boardStatus(status, bad);
+      api.boardPost(post);
+      if (open !== "board") api.modal("board");
+    },
+    boardRows(rows) {
+      const cell = (tag, text2) => {
+        const c = document.createElement(tag);
+        c.textContent = text2;
+        return c;
+      };
+      el.boardList.replaceChildren(...rows.map((r, i) => {
+        const b = document.createElement("button"), name = r.me ? "You" : r.name;
+        b.type = "button";
+        b.className = r.state + (r.me ? " me" : "");
+        b.disabled = r.state !== "ok";
+        b.setAttribute("role", "listitem");
+        b.setAttribute("aria-label", `${i + 1}. ${name}, ${fmt(r.score)}. ${r.state === "ok" ? "Watch this game" : "Being checked"}`);
+        b.append(cell("i", String(i + 1)), cell("span", name), cell("b", fmt(r.score)), cell("em", r.state === "ok" ? "✓" : "…"));
+        b.addEventListener("click", (e) => {
+          e.preventDefault();
+          on2.sfx("ui_tap");
+          on2.boardWatch(i);
+        });
+        return b;
+      }));
+    },
+    boardStatus(text2, bad = false) {
+      el.boardStatus.textContent = text2;
+      el.boardStatus.classList.toggle("bad", bad);
+    },
+    /** The POST button: there or not, and whether a post is on its way. */
+    boardPost(there, busy = false) {
+      el.boardPost.hidden = !there;
+      el.boardPost.disabled = busy;
+      el.boardFine.hidden = !there;
+    },
     fatal(message, detail) {
       el.fatalMsg.textContent = message;
       el.fatalDetail.textContent = detail || "";
@@ -9431,6 +9492,7 @@ var V1 = ["w1-1", "w1-2", "w1-3", "w1-5", "w2-1", "w2-2", "w2-3", "w2-4", "w3-1"
 var whole2 = (v, hi = 1e9) => Math.max(0, Math.min(hi, v | 0));
 var seedOf2 = (v) => Number.isFinite(+v) ? +v >>> 0 : 0;
 var zeros = (n) => new Array(n).fill(0);
+var codeOf = (v) => typeof v === "string" && v.length <= 1800 && /^ATR1\.[A-Za-z0-9_-]+$/.test(v) ? v : "";
 var recordOf = (save2, mode) => mode ? save2.more[mode - 1] : save2;
 function packSave(save2, ids2) {
   const levels = {};
@@ -9460,7 +9522,7 @@ function loadSave(ids2, seed = null) {
     more: [{ stars: zeros(n), best: zeros(n) }, { stars: zeros(n), best: zeros(n) }],
     unlocked: 1,
     endless: { stage: 0, score: 0, run: null },
-    daily: { last: -1, streak: 0, stars: 0, best: 0 },
+    daily: { last: -1, streak: 0, stars: 0, best: 0, code: "", posted: 0 },
     sound: true,
     music: true,
     haptics: true,
@@ -9497,7 +9559,7 @@ function loadSave(ids2, seed = null) {
     save2.endless.score = whole2(e.score);
     if (e.run && e.run.hearts > 0 && e.run.n > 0) save2.endless.run = { seed: seedOf2(e.run.seed), n: whole2(e.run.n), hearts: whole2(e.run.hearts, 3), score: whole2(e.run.score) };
   }
-  if (d) save2.daily = { last: Number.isFinite(d.last) ? d.last | 0 : -1, streak: whole2(d.streak), stars: whole2(d.stars, 3), best: whole2(d.best) };
+  if (d) save2.daily = { last: Number.isFinite(d.last) ? d.last | 0 : -1, streak: whole2(d.streak), stars: whole2(d.stars, 3), best: whole2(d.best), code: codeOf(d.code), posted: whole2(d.posted) };
   save2.sound = data.sound !== false;
   save2.music = data.music !== false;
   save2.haptics = data.haptics !== false;
@@ -9784,10 +9846,10 @@ function faults(build) {
   return { hanging, pairs: overlaps(toLevel(solid)).filter((pair) => !/^static \d+ \/ static/.test(pair)).length };
 }
 function problems(build) {
-  const out = [], count = (key) => build.pieces.filter(COUNTED[key]).length;
-  if (count("toilets") < 1) out.push("Put in at least one toilet.");
-  for (const key of Object.keys(COUNTED)) if (count(key) > MOST[key]) out.push(`Too many ${key}: ${MOST[key]} at most.`);
-  if (count("drains") === 1) out.push("A drain needs a second one to lead to.");
+  const out = [], count2 = (key) => build.pieces.filter(COUNTED[key]).length;
+  if (count2("toilets") < 1) out.push("Put in at least one toilet.");
+  for (const key of Object.keys(COUNTED)) if (count2(key) > MOST[key]) out.push(`Too many ${key}: ${MOST[key]} at most.`);
+  if (count2("drains") === 1) out.push("A drain needs a second one to lead to.");
   const wet = build.pieces.filter((p) => PIECES[p.t].wet && GROUNDS[build.ground].isles.some(([from, to]) => p.x > from - 0.3 && p.x < to + 0.3));
   if (wet.length) out.push("A geyser needs open water under it.");
   const { hanging, pairs } = faults(build);
@@ -9819,9 +9881,9 @@ function unpackLevel(code) {
     const r = new Reader(bytes);
     if (r.u8() !== 1) return null;
     const build = { world: r.u8(), ground: r.u8(), twist: r.u8(), ammo: [...r.bytes(Math.min(r.u8(), MOST.throws + 1))], pieces: [] };
-    const count = r.u8();
-    if (count > MOST.pieces) return null;
-    for (let i = 0; i < count; i += 1) build.pieces.push({ t: r.u8(), x: fix(X0 + r.u8() * GRID), y: fix(r.u8() * GRID), v: r.u8() });
+    const count2 = r.u8();
+    if (count2 > MOST.pieces) return null;
+    for (let i = 0; i < count2; i += 1) build.pieces.push({ t: r.u8(), x: fix(X0 + r.u8() * GRID), y: fix(r.u8() * GRID), v: r.u8() });
     const score = r.u32(), shots = r.u8(), tape = [];
     let last2 = 0;
     for (let i = 0; i < shots; i += 1) {
@@ -10304,9 +10366,9 @@ function unpackReplay(code) {
       ref = { custom: readText(r, MAX_LEVEL_CODE) };
       if (!/^[A-Za-z0-9._-]+$/.test(ref.custom)) return null;
     } else return null;
-    const score = r.u32(), stars = r.u8(), count = r.u8(), tape = [];
+    const score = r.u32(), stars = r.u8(), count2 = r.u8(), tape = [];
     let last2 = 0;
-    for (let i = 0; i < count; i += 1) {
+    for (let i = 0; i < count2; i += 1) {
       const f = last2 + r.varint();
       tape.push({ f, k: r.u8(), a: r.i16(), p: r.u16(), t: r.varint() - 1 });
       last2 = f;
@@ -10361,11 +10423,11 @@ function positions(core2) {
 }
 function harmfulEvents(core2) {
   const bad = [EVT.BREAK, EVT.KILL, EVT.DAMAGE];
-  let count = 0;
+  let count2 = 0;
   for (let i = 0; i < core2.eventCount; i += 1) {
-    if (bad.includes(core2.events[i * STRIDE_EVENT])) count += 1;
+    if (bad.includes(core2.events[i * STRIDE_EVENT])) count2 += 1;
   }
-  return count;
+  return count2;
 }
 function maxDrift(before, after) {
   let worst = 0;
@@ -10877,14 +10939,14 @@ function createOffline(site, { boot: boot2 = globalThis.terdBoot, onChange = () 
     }
     return have;
   }
-  function count(have) {
+  function count2(have) {
     state.have = paths.filter((path) => have.has(path)).length;
     state.bytes = sum(rows.filter(([path]) => have.has(path)));
   }
   async function look() {
     if (state.phase === "none" || state.stale) return state;
     try {
-      count(await kept2());
+      count2(await kept2());
       if (state.have >= state.total && state.total) state.phase = "ready";
     } catch (e) {
     }
@@ -10897,7 +10959,7 @@ function createOffline(site, { boot: boot2 = globalThis.terdBoot, onChange = () 
     try {
       const saver = !!(env.navigator.connection && env.navigator.connection.saveData);
       let have = await kept2();
-      count(have);
+      count2(have);
       if (state.have >= state.total) {
         state.phase = "ready";
         return state;
@@ -10923,13 +10985,13 @@ function createOffline(site, { boot: boot2 = globalThis.terdBoot, onChange = () 
           if (!res.ok) throw new Error(String(res.status));
           await res.arrayBuffer();
           have.add(path);
-          count(have);
+          count2(have);
           tell();
         } catch (e) {
         }
       }
       have = await kept2();
-      count(have);
+      count2(have);
       state.phase = state.have >= state.total ? "ready" : "failed";
       const installed = typeof env.matchMedia === "function" && (env.matchMedia("(display-mode: standalone)").matches || env.matchMedia("(display-mode: fullscreen)").matches);
       if (state.phase === "ready" && (installed || asked) && env.navigator.storage && env.navigator.storage.persist) env.navigator.storage.persist().catch(() => {
@@ -10966,11 +11028,187 @@ function createOffline(site, { boot: boot2 = globalThis.terdBoot, onChange = () 
   };
 }
 
+// web/src/board.js
+var BOARD_KEY = "angry-terds-board-key";
+var BOARD_ROWS = 10;
+var FIRST = [
+  "Brave",
+  "Bold",
+  "Sneaky",
+  "Mighty",
+  "Muddy",
+  "Loud",
+  "Swift",
+  "Wild",
+  "Lucky",
+  "Grumpy",
+  "Jolly",
+  "Rowdy",
+  "Sly",
+  "Plucky",
+  "Cheeky",
+  "Dizzy",
+  "Fuzzy",
+  "Zesty",
+  "Stormy",
+  "Sunny",
+  "Witty",
+  "Nimble",
+  "Bouncy",
+  "Mellow"
+];
+var SECOND = ["Monkey", "Llama", "Raccoon", "Boar", "Gecko", "Parrot", "Otter", "Badger", "Toad", "Goat", "Mole", "Crab"];
+var WHO2 = /^[0-9a-f]{20}$/;
+var KEY3 = /^[0-9a-f]{32}$/;
+function nameOf2(who) {
+  const n = parseInt(String(who).slice(0, 8), 16) || 0;
+  return `${FIRST[n % FIRST.length]} ${SECOND[Math.floor(n / FIRST.length) % SECOND.length]} ${10 + Math.floor(n / (FIRST.length * SECOND.length)) % 90}`;
+}
+async function whoOf(key) {
+  const sum2 = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("terds-board:" + key));
+  return Array.from(new Uint8Array(sum2), (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 20);
+}
+function rowsFrom(data, day) {
+  const seen = /* @__PURE__ */ new Set(), rows = [];
+  for (const r of Array.isArray(data?.rows) ? data.rows.slice(0, 60) : []) {
+    if (!r || typeof r.who !== "string" || !WHO2.test(r.who) || seen.has(r.who) || typeof r.code !== "string") continue;
+    const replay2 = unpackReplay(r.code);
+    if (!replay2 || replay2.ref.daily !== day || replay2.score < 1 || !replay2.tape.length) continue;
+    seen.add(r.who);
+    rows.push({ who: r.who, name: nameOf2(r.who), score: replay2.score, stars: replay2.stars, tape: replay2.tape, code: r.code, state: "wait" });
+  }
+  return rows.sort((a, b) => b.score - a.score);
+}
+var BoardError = class extends Error {
+  constructor(kind) {
+    super("board: " + kind);
+    this.kind = kind;
+  }
+};
+var WORDS = {
+  offline: "The board needs a connection. Your score is safe on this device.",
+  slow: "Too many posts from this network just now. Try again in a minute.",
+  full: "Today's board is full. Your score is safe on this device.",
+  down: "The board is having a rest. Try again later.",
+  taken: "Those very throws are on the board already.",
+  rules: "This copy of the game and the board are not of the same release. Load the page again.",
+  refused: "The board did not take that game."
+};
+var boardWords = (error) => WORDS[error && error.kind] || WORDS.down;
+function createBoard(site, { sim, url = "./api/daily", ask = globalThis.fetch && globalThis.fetch.bind(globalThis), storage = globalThis.localStorage, bytes = (n) => crypto.getRandomValues(new Uint8Array(n)) } = {}) {
+  if (!site || !ask || !/^[0-9a-f]{8}$/.test(sim || "")) return null;
+  let key = null, who = null;
+  const stored = () => {
+    try {
+      const v = storage.getItem(BOARD_KEY);
+      return KEY3.test(v || "") ? v : null;
+    } catch (e) {
+      return null;
+    }
+  };
+  const myKey = (make2) => {
+    key ??= stored();
+    if (!key && make2) {
+      key = Array.from(bytes(16), (b) => b.toString(16).padStart(2, "0")).join("");
+      try {
+        storage.setItem(BOARD_KEY, key);
+      } catch (e) {
+      }
+    }
+    return key;
+  };
+  async function call(to, init) {
+    let res;
+    try {
+      res = await ask(to, { cache: "no-store", ...init });
+    } catch (e) {
+      throw new BoardError("offline");
+    }
+    let data = null;
+    try {
+      data = await res.json();
+    } catch (e) {
+    }
+    if (res.ok && data && data.ok === true) return data;
+    const why = data && typeof data.why === "string" ? data.why : "";
+    throw new BoardError(res.status === 429 ? "slow" : why === "full" ? "full" : res.status >= 500 || !data ? "down" : why === "taken" || why === "rules" ? why : "refused");
+  }
+  return {
+    sim,
+    /** Who this device is on the board, or null if it has never posted. */
+    async me() {
+      const k = myKey(false);
+      who ??= k ? await whoOf(k) : null;
+      return who;
+    },
+    /** The day's rows, best first, unchecked. Throws a BoardError. */
+    async load(day) {
+      return rowsFrom(await call(`${url}?day=${day | 0}&sim=${sim}`), day);
+    },
+    /** Posts a game by its code. Returns { who, best, rank }: the row's best score now, and its place. Throws a BoardError. */
+    async post(code) {
+      const k = myKey(true);
+      const data = await call(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: k, sim, code }) });
+      if (!WHO2.test(data.who || "") || !Number.isInteger(data.best) || !Number.isInteger(data.rank)) throw new BoardError("down");
+      who = data.who;
+      return { who: data.who, best: data.best, rank: data.rank };
+    }
+  };
+}
+function confirmRows(rows, { holds, show, known: known3 = /* @__PURE__ */ new Map(), want = BOARD_ROWS, budget = 3e3, later = (fn) => setTimeout(fn, 0), now = () => performance.now() }) {
+  let list = rows.slice(), dropped = 0, unchecked = 0, spent = 0, stopped = false;
+  const tell = (done) => show({ rows: list.slice(0, want), dropped, unchecked, done });
+  const turn = () => {
+    if (stopped) return;
+    const next = list.slice(0, want).find((r) => r.state === "wait");
+    if (!next) {
+      tell(true);
+      return;
+    }
+    if (spent >= budget) {
+      unchecked = list.filter((r) => r.state === "wait").length;
+      list = list.filter((r) => r.state === "ok");
+      tell(true);
+      return;
+    }
+    let good = known3.get(next.code);
+    if (good === void 0) {
+      const t0 = now();
+      try {
+        good = !!holds(next);
+      } catch (e) {
+        good = false;
+      }
+      spent += now() - t0;
+      known3.set(next.code, good);
+    }
+    if (good) next.state = "ok";
+    else {
+      list = list.filter((r) => r !== next);
+      dropped += 1;
+    }
+    tell(false);
+    later(turn);
+  };
+  tell(false);
+  later(turn);
+  return { stop() {
+    stopped = true;
+  } };
+}
+
+// terd:terd-sim
+var SIM = "51145932";
+
 // web/src/main.js
 var TEST = !!globalThis.__TERD_TEST__;
 var KEY_AIM = { ArrowUp: [0.035, 0], ArrowDown: [-0.035, 0], ArrowRight: [0, 0.03], ArrowLeft: [0, -0.03] };
 var app = { screen: "title", kind: "level", level: -1, mode: 0, stage: null, tier: 1, backend: "", selected: 0, mapMode: 0 };
 var offline = null;
+var board = null;
+var boardView = null;
+var bench3 = null;
+var confirmed = /* @__PURE__ */ new Map();
 var IDS = LEVELS.map((l) => l.id);
 var PAGES = PAGE_NAMES.map((name, p) => ({ name, world: LEVELS[p * PAGE].world, levels: Array.from({ length: PAGE }, (_, k) => p * PAGE + k) }));
 var core;
@@ -11621,8 +11859,13 @@ var handlers = {
       const { build } = app;
       openWorkshop(() => editor.replace(build));
     } else if (act === "back") endWatch();
+    else if (act === "board") openBoard(app.day, "result");
     else restart();
   },
+  board: () => openBoard(today()),
+  boardPost: postToBoard,
+  boardClose: () => closeBoard(),
+  boardWatch: watchRow,
   trophies: () => {
     const rows = WORLD_NAMES.map((name, w) => {
       const idx = LEVELS.map((l, i) => l.world === w ? i : -1).filter((i) => i >= 0);
@@ -11698,17 +11941,99 @@ function endOfDaily(r, left) {
       d.last = app.day;
       d.stars = 0;
       d.best = 0;
+      d.code = "";
+      d.posted = 0;
     }
     d.stars = Math.max(d.stars, r.stars);
     d.best = Math.max(d.best, r.score);
+    if (validTape(lastGame.tape) && r.score > codeScore(d.code)) d.code = packReplay(lastGame);
   }
   return {
     heading: r.won ? CHEER[r.stars] : "Squeaky clean",
     sub: r.won ? `Daily streak: ${d.streak} ${d.streak === 1 ? "day" : "days"}. A new stage tomorrow.` : leftLine(left),
     retry: r.won,
     note: r.won && r.score >= d.best ? "Best today" : "",
-    main: r.won ? { label: "DONE", icon: "next", act: "title" } : { label: "RETRY", icon: "retry", act: "retry" }
+    main: r.won ? { label: "DONE", icon: "next", act: "title" } : { label: "RETRY", icon: "retry", act: "retry" },
+    more: board ? { label: "DAILY BOARD", act: "board" } : null
   };
+}
+var codeScore = (code) => code ? unpackReplay(code)?.score ?? 0 : 0;
+var canPost = (day) => !!board && save.daily.last === day && codeScore(save.daily.code) > save.daily.posted;
+var count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+async function openBoard(day = today(), back = null, note2 = "") {
+  if (!board) return;
+  if (boardView && boardView.run) boardView.run.stop();
+  const view = boardView = { day, back, rows: [], run: null, me: null };
+  const mine = () => canPost(day);
+  ui.showBoard({ what: `Everyone's best on ${day === today() ? "today's" : "that day's"} stage. Tap a score to watch it.`, status: note2 || "Fetching the scores", post: mine() });
+  let rows;
+  try {
+    [rows, view.me] = await Promise.all([board.load(day), board.me()]);
+    bench3 ??= await core.twin();
+  } catch (e) {
+    if (boardView === view) ui.boardStatus(boardWords(e), true);
+    return;
+  }
+  if (boardView !== view) return;
+  if (!rows.length) {
+    ui.boardStatus(note2 || (mine() ? "No scores yet. Yours can be the first." : "No scores yet. Beat the stage to post one."));
+    return;
+  }
+  const stage = dailyStage(day);
+  const holds = (row) => {
+    const { session, ok } = runTape(bench3, stage, row.tape);
+    return ok && !!session.result && session.result.won && session.result.score === row.score;
+  };
+  view.run = confirmRows(rows, { holds, known: confirmed, later: (fn) => setTimeout(fn, TEST ? 0 : 30), show: ({ rows: list, dropped, unchecked, done }) => {
+    if (boardView !== view) return;
+    view.rows = list;
+    ui.boardRows(list.map((r) => ({ name: r.name, score: r.score, state: r.state, me: r.who === view.me })));
+    if (!done) {
+      ui.boardStatus("Playing the throws back");
+      return;
+    }
+    const place2 = list.findIndex((r) => r.who === view.me), posted = !!note2;
+    const words = [
+      note2,
+      place2 >= 0 ? `You are number ${place2 + 1}.` : posted ? "Your score is below the ones shown." : "",
+      dropped ? `${count(dropped, "score", "scores")} did not hold up when played back.` : "",
+      unchecked ? `${count(unchecked, "more score was", "more scores were")} not checked.` : ""
+    ];
+    ui.boardStatus(words.filter(Boolean).join(" ") || (list.length ? "" : "No score on the board held up."));
+  } });
+}
+function closeBoard(restore = true) {
+  const view = boardView;
+  boardView = null;
+  if (view && view.run) view.run.stop();
+  if (restore) ui.modal(view && view.back === "result" ? "result" : null);
+}
+async function postToBoard() {
+  const view = boardView, d = save.daily;
+  if (!board || !view || !canPost(view.day)) return;
+  const code = d.code, score = codeScore(code);
+  ui.boardPost(true, true);
+  ui.boardStatus("Posting");
+  try {
+    await board.post(code);
+    confirmed.set(code, true);
+    if (save.daily.last === view.day) {
+      save.daily.posted = Math.max(save.daily.posted, score);
+      persist();
+    }
+    if (boardView === view) await openBoard(view.day, view.back, "Posted.");
+  } catch (e) {
+    if (boardView === view) {
+      ui.boardPost(true, false);
+      ui.boardStatus(boardWords(e), true);
+    }
+  }
+}
+function watchRow(i) {
+  const view = boardView, row = view && view.rows[i];
+  if (!row || row.state !== "ok") return;
+  closeBoard(false);
+  watchGame({ stage: dailyStage(view.day), tape: row.tape, claimed: row.score, from: "board", day: view.day });
 }
 function endOfCustom(r, left) {
   if (app.mine && r.won && (!shop.proof || r.score > shop.proof.score) && validTape(game.session.tape)) {
@@ -11743,6 +12068,7 @@ function endWatch() {
   if (show.from === "bench") openWorkshop();
   else if (show.from === "levels") showLevels();
   else showTitle();
+  if (show.from === "board") openBoard(show.day);
 }
 function onEnd(result, enemiesLeft) {
   const { kind } = app, watching = kind === "watch";
@@ -11959,6 +12285,8 @@ async function boot(hot2) {
       if (!TEST) offline.save();
     });
   }
+  board = createBoard(globalThis.terdSite, { sim: SIM });
+  ui.setBoard(!!board);
   const h = globalThis.claude && globalThis.claude.hot;
   if (h && h.snapshot) h.snapshot(() => ({ save: packSave(save, IDS), screen: hotScreen(), kind: app.kind, level: app.level, id: IDS[app.level], mode: app.mode }));
   if (!TEST) requestAnimationFrame((now) => {
@@ -12219,5 +12547,17 @@ globalThis.__terd = {
   },
   /** Offline play (the site only): its state, and saving the rest now. */
   offline: () => offline ? { ...offline.state, words: offline.words() } : null,
-  offlineSave: () => offline ? offline.save({ asked: true }).then((state) => ({ ...state })) : null
+  offlineSave: () => offline ? offline.save({ asked: true }).then((state) => ({ ...state })) : null,
+  /** The Daily board (the site only): what its sheet shows; opening it for a day. null where there is no board. */
+  board: () => board ? {
+    open: !document.getElementById("board").hidden,
+    day: boardView ? boardView.day : null,
+    sim: SIM,
+    status: document.getElementById("board-status").textContent,
+    bad: document.getElementById("board-status").classList.contains("bad"),
+    post: !document.getElementById("btn-board-post").hidden,
+    door: !document.getElementById("btn-trophies-board").hidden,
+    rows: [...document.querySelectorAll("#board-list button")].map((b) => ({ place: b.children[0].textContent, name: b.children[1].textContent, score: b.children[2].textContent, state: b.className }))
+  } : null,
+  boardOpen: (day) => openBoard(day)
 };

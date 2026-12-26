@@ -94,6 +94,8 @@ try {
     // trophies and settings sheets, with real clicks
     await page.click('#btn-trophy'); await page.waitForTimeout(500);
     check('trophies sheet: a row per world, Endless and the daily streak', await page.isVisible('#trophies') && (await page.locator('#trophy-list div').count()) === 7, String(await page.locator('#trophy-list div').count()));
+    // the Daily board lives on the site's own server (tests/visual/board.mjs): a page inside Claude has no network of its own
+    check('inside Claude there is no Daily board and no way to one', await T(() => window.__terd.board() === null && document.getElementById('btn-trophies-board').hidden && document.getElementById('board').hidden));
     await shot('trophies');
     await page.click('#btn-trophies-close'); await page.waitForTimeout(150);
     await page.click('#btn-settings'); await page.waitForTimeout(500);

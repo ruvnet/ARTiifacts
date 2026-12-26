@@ -38,7 +38,8 @@ export function createUI(on) {
     endless: $('btn-endless'), endlessNote: $('endless-note'), daily: $('btn-daily'), dailyNote: $('daily-note'), chip: $('chip'), bannerTwist: $('banner-twist'),
     editor: $('editor'), ask: $('ask'), codes: $('codes'), watch: $('btn-watch'), share: $('btn-share'), replay: $('replay-badge'), build: $('btn-build'), codesBtn: $('btn-codes'),
     askWish: $('ask-wish'), askStatus: $('ask-status'), askGo: $('ask-go'), askWishes: $('ask-wishes'), codesOut: $('codes-out'), codesIn: $('codes-in'), codesStatus: $('codes-status'), codesMine: $('codes-mine'),
-    more: $('btn-more'), away: $('btn-result-levels'), moreLabel: $('btn-more-label'), mapNote: $('map-note'), tabs: [0, 1, 2].map((m) => $('tab-' + m)), pauseRetry: $('btn-pause-retry')
+    more: $('btn-more'), away: $('btn-result-levels'), moreLabel: $('btn-more-label'), mapNote: $('map-note'), tabs: [0, 1, 2].map((m) => $('tab-' + m)), pauseRetry: $('btn-pause-retry'),
+    board: $('board'), boardList: $('board-list'), boardStatus: $('board-status'), boardPost: $('btn-board-post'), boardWhat: $('board-what'), boardFine: $('board-fine'), boardDoor: $('btn-trophies-board')
   };
   // The title's buttons are laid out at the size their words fit at. In a frame too small for that (a preview card,
   // a small window, a short phone held sideways) they are shown scaled down to fit the box rules.titleLayout gave
@@ -93,6 +94,9 @@ export function createUI(on) {
   click('btn-settings', () => api.modal('settings'));
   click('btn-settings-close', () => api.modal(null));
   click('btn-trophies-close', () => api.modal(null));
+  click('btn-trophies-board', () => on.board());
+  click('btn-board-post', () => on.boardPost());
+  click('btn-board-close', () => on.boardClose());
   click('btn-levels-back', () => on.title());
   click('btn-pause', () => on.pause());
   click('btn-resume', () => on.resume());
@@ -223,6 +227,8 @@ export function createUI(on) {
       el.result.hidden = name !== 'result';
       el.settings.hidden = name !== 'settings';
       el.trophies.hidden = name !== 'trophies';
+      el.board.hidden = name !== 'board';
+      if (name === 'board') $('btn-board-close').focus({ preventScroll: true });
       if (name === 'settings') $('btn-settings-close').focus({ preventScroll: true });
       if (name === 'trophies') $('btn-trophies-close').focus({ preventScroll: true });
       if (name === 'pause') $('btn-resume').focus({ preventScroll: true });
@@ -363,7 +369,7 @@ export function createUI(on) {
       if (state) el.skipLabel.textContent = state === 'on' ? 'x3' : 'TAP to speed up';
     },
     /** Closes the settings or trophies sheet if one is open. Returns true if it did. */
-    closeSheet() { if (open === 'settings' || open === 'trophies') { api.modal(null); return true; } return false; },
+    closeSheet() { if (open === 'settings' || open === 'trophies') { api.modal(null); return true; } if (open === 'board') { on.boardClose(); return true; } return false; },
     setHint(text) { el.hint.textContent = text || ''; el.hint.style.opacity = text ? '1' : '0'; },
     fadeHint() { el.hint.style.opacity = '0'; },
     showTapCue(ability) { el.tapcue.hidden = !ability; if (ability) el.tapWhat.textContent = ABILITY_LABEL[ability] || ''; },
@@ -461,6 +467,29 @@ export function createUI(on) {
       el.trophyTotal.textContent = `${total.stars} of ${total.of} stars. Best scores add up to ${fmt(total.score)}.`;
       api.modal('trophies');
     },
+    // ---- the Daily board (the site only). Everything in a row comes from other players: it is set as text, never as markup.
+    /** Whether there is a board to open from the Trophies sheet. */
+    setBoard(there) { el.boardDoor.hidden = !there; },
+    /** Opens the sheet. rows: [{ name, score, state: 'wait' | 'ok', me }], best first. */
+    showBoard({ what, rows = [], status = '', bad = false, post = false }) {
+      el.boardWhat.textContent = what;
+      api.boardRows(rows); api.boardStatus(status, bad); api.boardPost(post);
+      if (open !== 'board') api.modal('board');
+    },
+    boardRows(rows) {
+      const cell = (tag, text) => { const c = document.createElement(tag); c.textContent = text; return c; };
+      el.boardList.replaceChildren(...rows.map((r, i) => {
+        const b = document.createElement('button'), name = r.me ? 'You' : r.name;
+        b.type = 'button'; b.className = r.state + (r.me ? ' me' : ''); b.disabled = r.state !== 'ok'; b.setAttribute('role', 'listitem');
+        b.setAttribute('aria-label', `${i + 1}. ${name}, ${fmt(r.score)}. ${r.state === 'ok' ? 'Watch this game' : 'Being checked'}`);
+        b.append(cell('i', String(i + 1)), cell('span', name), cell('b', fmt(r.score)), cell('em', r.state === 'ok' ? '\u2713' : '\u2026'));
+        b.addEventListener('click', (e) => { e.preventDefault(); on.sfx('ui_tap'); on.boardWatch(i); });
+        return b;
+      }));
+    },
+    boardStatus(text, bad = false) { el.boardStatus.textContent = text; el.boardStatus.classList.toggle('bad', bad); },
+    /** The POST button: there or not, and whether a post is on its way. */
+    boardPost(there, busy = false) { el.boardPost.hidden = !there; el.boardPost.disabled = busy; el.boardFine.hidden = !there; },
     fatal(message, detail) { el.fatalMsg.textContent = message; el.fatalDetail.textContent = detail || ''; el.fatal.hidden = false; },
 
     update(dt) {

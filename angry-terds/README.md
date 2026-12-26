@@ -28,6 +28,8 @@ and trade them as short codes.
 - Soundtrack and effects rendered by Pulse Studio (pulse.ruv.io), one tune per world and one for the boss (ADR-016).
 - A game is its throws (ADR-023): replays and levels travel as short codes (`ATR1.`, `ATL1.`), checked by replaying them
   on the same physics. The Workshop (ADR-024) builds levels from 22 pieces and proves each one can be won before it is shared.
+- A public Daily board on the site (ADR-032): a row is a replay code, the server checks only its form, and every device
+  plays a row's throws back before it shows the score. No names, no accounts; a tap on a row watches that game.
 - Kings with a move of their own (ADR-022): swat, breath, thrown plungers, guards, a shield.
 - Ask Claude, where the page runs inside Claude (ADR-025 to ADR-027): it designs Workshop levels, gives the Coach a second
   opinion and writes Royal Decrees. The physics decides what is fair: every answer is checked by playing it.
@@ -55,11 +57,12 @@ web/src           main.js, game.js, camera.js, input.js, aim.js, rules.js, save.
                   coach.js, decree.js, ask.js, shop.js, offline.js, share/ (codes), sim/replay.js, sim/solver.js
 web/site          what only the site has: sw.js (offline play), start.js, head.html, icons/, og.jpg
 site/             the built site, as terds.ruv.io serves it (made by tools/site.mjs), with files.json: every file's SHA-256
-deploy/           worker.js (the Cloudflare Worker behind terds.ruv.io), wrangler.jsonc, README.md (release, roll back)
+deploy/           worker.js (the Cloudflare Worker behind terds.ruv.io), daily.js (the Daily board's server), schema.sql,
+                  wrangler.jsonc, README.md (release, roll back, clearing a day of the board)
 web/assets        the sprites (WebP) and manifest.json, produced by tools/sprites
 tools             build.mjs, site.mjs, build-wasm.mjs, solve.mjs, shot.mjs, gallery, sprites/ (matte, plates, build_assets)
 tests/unit        node:test suites (core ABI, session rules, levels, audio, shell rules, sprite layout maths, controls,
-                  the site's Worker and service worker)
+                  the site's Worker and service worker, the Daily board against a real SQLite database)
 tests/visual      headless Chrome validation of the built page (stepped clock, real pointer input)
 artifacts         TDD logs, reports, captures, final-evidence.md
 ```
@@ -132,7 +135,10 @@ Vibration (where the device has it) can be switched off in Settings.
 - The dotted arc trails the finger by about 35 ms on purpose (it keeps the arc steady). A slow drag released
   while still moving is thrown from where the arc was 50 ms earlier; a lift-off jump over 14 px counts as aiming.
 - Best runs, stars and the daily streak are kept in the browser, per site: terds.ruv.io and the Claude artifact do not
-  share them. There is no shared ranking.
+  share them. The Daily board is on terds.ruv.io only: a page inside Claude has no network of its own.
+- The Daily board's server does not play the games it is sent. Made-up scores can be stored; no copy of the game
+  shows them, but enough of them bury a day's real rows until the owner clears them (deploy/README.md). A copied
+  game with one throw nudged is a game of its own.
 - Vibration uses the Vibration API: Android browsers have it, iOS Safari does not.
 - Sprites are as sharp as the paintings: small pieces (blocks, toilets) soften on large screens.
 - The animal and toilet voices are synthesized (tools/audio/throat.mjs), not recordings.
