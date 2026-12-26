@@ -42,7 +42,7 @@ and trade them as short codes.
 ## Layout
 
 ```
-docs/             DESIGN.md, CONTRACT.md, GOAL_PLAN.md, REVIEW-2026-12-25.md, adr/ADR-001..031, style/STYLE.md, screens/
+docs/             DESIGN.md, CONTRACT.md, GOAL_PLAN.md, REVIEW-2026-12-25.md and -26.md, adr/ADR-001..032, style/STYLE.md, screens/
 crates/terd-core  Rust core: physics, damage, abilities, scoring (cargo tests in tests/)
 web/boot.js       first script of the page: downloads, progress, the loading screen
 web/src/sim       constants.js, core.js (WASM wrapper), session.js (turn rules, renderer-free)
@@ -60,7 +60,8 @@ site/             the built site, as terds.ruv.io serves it (made by tools/site.
 deploy/           worker.js (the Cloudflare Worker behind terds.ruv.io), daily.js (the Daily board's server), schema.sql,
                   wrangler.jsonc, README.md (release, roll back, clearing a day of the board)
 web/assets        the sprites (WebP) and manifest.json, produced by tools/sprites
-tools             build.mjs, site.mjs, build-wasm.mjs, solve.mjs, shot.mjs, gallery, sprites/ (matte, plates, build_assets)
+tools             build.mjs, site.mjs, site-check.mjs and live-board.mjs (checks of the live site), build-wasm.mjs, solve.mjs,
+                  shot.mjs, gallery, sprites/ (matte, plates, build_assets)
 tests/unit        node:test suites (core ABI, session rules, levels, audio, shell rules, sprite layout maths, controls,
                   the site's Worker and service worker, the Daily board against a real SQLite database)
 tests/visual      headless Chrome validation of the built page (stepped clock, real pointer input)
@@ -137,8 +138,9 @@ Vibration (where the device has it) can be switched off in Settings.
 - Best runs, stars and the daily streak are kept in the browser, per site: terds.ruv.io and the Claude artifact do not
   share them. The Daily board is on terds.ruv.io only: a page inside Claude has no network of its own.
 - The Daily board's server does not play the games it is sent. Made-up scores can be stored; no copy of the game
-  shows them, but enough of them bury a day's real rows until the owner clears them (deploy/README.md). A copied
-  game with one throw nudged is a game of its own.
+  shows them, but enough of them bury a day's real rows until the owner clears them (deploy/README.md). The same
+  throws are on a board once; a copied game with one throw nudged is a game of its own. An independent review of
+  the board is in docs/REVIEW-2026-12-26.md.
 - Vibration uses the Vibration API: Android browsers have it, iOS Safari does not.
 - Sprites are as sharp as the paintings: small pieces (blocks, toilets) soften on large screens.
 - The animal and toilet voices are synthesized (tools/audio/throat.mjs), not recordings.

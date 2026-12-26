@@ -9,12 +9,15 @@
   "kv_namespaces": [{ "binding": "FILES", "id": "bf0f2af6658145439fee9317a0f866a4" }],
   // the Daily board (daily.js): its rows, and a limit on posts from one address
   "d1_databases": [{ "binding": "DB", "database_name": "angry-terds-daily", "database_id": "b33421e4-5ab3-4971-911b-551fe2f9c7b1" }],
-  "ratelimits": [{ "name": "RATE", "namespace_id": "8301", "simple": { "limit": 20, "period": 60 } }],
+  "ratelimits": [
+    { "name": "RATE", "namespace_id": "8301", "simple": { "limit": 20, "period": 60 } },     // posts from one address
+    { "name": "READS", "namespace_id": "8302", "simple": { "limit": 120, "period": 60 } }    // reads that reach the database
+  ],
   "vars": {
     "REPO": "ruvnet/ARTiifacts",
     "SITE_PATH": "angry-terds/site",
-    "SITE_SHA": "c73511a3603703768714a016edbc0802c3dce94a",
-    "MANIFEST_SHA256": "7217fd4f35691bbe986d71c43417e72b8079a53ae85b45ef4a669a40a576d48f",
+    "SITE_SHA": "e274b220c93625a4221f1fb12b6c2828a7ddff18",
+    "MANIFEST_SHA256": "caabb3a161bbd19d04df1b9f74a1ce3e521f18750f74ef6c1f6ba79fc57c3907",
     // the rules (tools/build.mjs prints "rules ...") of the releases that have a Daily board, separated by commas
     "SIMS": "51145932"
   }

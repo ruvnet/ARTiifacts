@@ -1,20 +1,20 @@
 # Final evidence
 
-Written by tools/evidence.mjs. Build: dist/, page 204 KB plus its files.
+Written by tools/evidence.mjs. Build: dist/, page 207 KB plus its files.
 
 ## Unit and core tests
 
 - cargo test --release: not rerun in this pass: the core is unchanged since update 1 (core.wasm sha256 514cfffe, VERSION 4)
-- node --test tests/unit/*.test.mjs: 212/212
+- node --test tests/unit/*.test.mjs: 243/243 (18 for the Daily board's server and 12 for its page side, against a real SQLite database)
 - node tools/solve.mjs: 150/150 stages pass
 
 ## Visual validation of gameplay (headless Chrome, stepped clock, real pointer input)
 
 | run | viewport | backend | checks | captures | draw calls | console errors |
 |---|---|---|---|---|---|---|
-| v12 | 390 x 780 | webgl | 242/242 | 102 | 45 / 51 / 72 / 52 | 0 |
-| v12-land | 844 x 390 | webgl | 240/240 | 102 | 46 / 53 / 76 / 56 | 0 |
-| v12-gpu | 390 x 780 | webgpu | 242/242 | 102 | 45 / 51 / 72 / 52 | 0 |
+| v12 | 390 x 780 | webgl | 243/243 | 102 | 45 / 51 / 72 / 52 | 0 |
+| v12-land | 844 x 390 | webgl | 241/241 | 102 | 46 / 53 / 76 / 56 | 0 |
+| v12-gpu | 390 x 780 | webgpu | 243/243 | 102 | 45 / 51 / 72 / 52 | 0 |
 | v5-loading | 390 x 780 | webgl | 28/28 | 9 |  | 0 |
 
 ### Checks of v12
@@ -28,6 +28,7 @@ Written by tools/evidence.mjs. Build: dist/, page 204 KB plus its files.
 - pass: play enabled
 - pass: all buttons of the title are on screen
 - pass: trophies sheet: a row per world, Endless and the daily streak
+- pass: inside Claude there is no Daily board and no way to one
 - pass: settings sheet opens
 - pass: the screen behind an open sheet is inert
 - pass: Escape closes the settings sheet
@@ -420,21 +421,26 @@ Written by tools/evidence.mjs. Build: dist/, page 204 KB plus its files.
 ## Other checks
 
 - Title at 20 frame sizes, with and without DECREE (tests/visual/frames.mjs): 325/325
-- The site behind its Worker in a real browser (tests/visual/offline.mjs): 39/39. First visit stores all 135 files, the game loads and plays with no connection (first level, two Kings, the storm world's music), a release that arrives late is offered in Settings and taken by a tap, one that arrives early is taken at once, a damaged file is refused and fetched again past the browser's cache, a stored page keeps its policy, and with two tabs open a new release is never switched under a running game
-- The service worker in a stand-in world (tests/unit/sw.test.mjs, 12 of the 212): storage closed, storage full, a damaged download, hosting below the root; four of the twelve fail on the first release
-- The live site https://terds.ruv.io: 136/136 files match site/ byte for byte (tools/site-check.mjs), release c73511a36037, build fa17641c495a
-- In Chrome on the owner's desktop: a browser that held the first release took the second by itself (one reload, the old store dropped, 135 files stored again, the stored page carrying its policy); the fixed title in the real claude.ai profile card
+- The Daily board from end to end (tests/visual/board.mjs): 41/41. The real Worker with a real SQLite database behind a real browser: reached from Trophies and from the Daily's result sheet; another player's true game is shown with a tick only after its throws were played back; a real game with a made-up score, a one-throw game claiming 999,999, another day's game and a row that is no code are all dropped (2 scores did not hold up); a row is watched and the board comes back; one tap posts, the row is marked You and its place counted among confirmed rows; a better game betters the row, a worse one leaves nothing to post; after a reload the device knows its row; sideways the ten rows stand in two columns inside the frame; a board that is down or out of reach says so and the game plays on
+- The site behind its Worker in a real browser (tests/visual/offline.mjs): 40/40, now also that the release carries the Worker's own two modules and a device does not store them
+- The live site https://terds.ruv.io: 138/138 files match site/ byte for byte (tools/site-check.mjs), release e274b220c936, build 4a0f0c227aa0, rules 51145932
+- The live board from a clean browser through the network (tools/live-board.mjs): 10/10. The server took a well-formed row with a made-up score, the live page did not show it and said one did not hold up; today's stage was won with the solver's throws and posted with the button; the row came back confirmed as You. Both rows were then deleted: the board starts empty
+- The live API by hand: an empty day, unknown rules (400 rules), bad form (400), text/plain (415), another origin (403), PUT (405), another path (404), answers are JSON with no-store and nosniff
+- The deployed Worker is the committed pair of modules: read from KV under the hashes the pinned release lists, checked, uploaded, and found again in what Cloudflare holds
 - Bank: 360 generated stages stand still, overlap nowhere and are won by the casual player within the set range
-- Independent review of everything that takes outside input (Worker, service worker, share codes, Claude's answers, saves): no critical or high findings, three medium and six low; eight fixed in this build, one kept as a known limit (docs/REVIEW-2026-12-25.md)
+- Independent review of release 2 (Worker, service worker, share codes, Claude's answers, saves): no critical or high findings; eight of nine fixed (docs/REVIEW-2026-12-25.md). The Daily board of release 3 was reviewed by its author only
 
 ## Not verified
 
 - Play on a physical phone (touch feel, frame rate, WebGPU on iOS and Android).
 - The audio mix by ear (it was checked by offline analysis only).
 - Long sessions (memory over many level loads was not profiled).
+- The Daily board on a phone, and with real players: every check of it ran in headless Chrome.
+- The rate limit on posts (20 a minute from one address): the binding is deployed, the limit was not driven to its edge on the live site.
 - Offline play and Add to Home Screen on a phone (checked in headless and desktop Chrome only).
 - A real answer from Claude in the published page (the Ask Claude paths were tested against a stand-in).
 - That the second line the owner saw while aiming on an iPhone was the Coach's gold arc: it is the only line added since the version that worked better, but no capture from the phone was seen.
-- Why claude.ai showed its own notice (This browser isn't supported) on the owner's phone two minutes after a publish: the viewer draws it when one of the page's files is refused; whether a version still in review is refused to that browser was not proven.
-- Not built: a shared Daily board. An artifact's shared storage takes writes only from its owner and invited contributors, so a public board cannot live there; a board on the site needs a new write endpoint and storage on Cloudflare, which is the owner's call.
+- Why claude.ai showed its own notice (This browser isn't supported) on the owner's phone two minutes after a publish: whether a version still in review is refused to that browser was not proven.
+- An independent review of the Daily board: not done; its server takes input from anyone.
+- Not built: a referee on the server (the simulation inside the Worker), which is what would keep made-up scores out of the database altogether.
 - Not built: a RuVector memory for the Coach.

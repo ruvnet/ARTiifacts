@@ -46,7 +46,7 @@ test('save: defaults, and what is stored comes back', async () => {
   assert.equal(fresh.sound, true);
   assert.deepEqual(fresh.more.map((m) => m.stars.length), [6, 6]);
   fresh.stars[1] = 2; fresh.best[1] = 1200; fresh.unlocked = 3; recordOf(fresh, 2).stars[1] = 3; recordOf(fresh, 2).best[1] = 900; fresh.music = false;
-  fresh.endless = { stage: 9, score: 77, run: { seed: 5, n: 4, hearts: 2, score: 60 } }; fresh.daily = { last: 12, streak: 3, stars: 2, best: 10, code: 'ATR1.abc_-9', posted: 8 };
+  fresh.endless = { stage: 9, score: 77, run: { seed: 5, n: 4, hearts: 2, score: 60 } }; fresh.daily = { last: 12, streak: 3, stars: 2, best: 10, code: 'ATR1.abc_-9', posted: 8, sim: '0a1b2c3d' };
   const again = loadSave(IDS, JSON.parse(JSON.stringify(packSave(fresh, IDS))));
   assert.deepEqual(again, fresh);
 });
@@ -54,8 +54,9 @@ test('save: defaults, and what is stored comes back', async () => {
 test('save: the Daily keeps its best game as a code for the board, and only something shaped like one', async () => {
   const { loadSave } = await import('../../web/src/save.js');
   const daily = (d) => loadSave(IDS, { v: 2, levels: {}, daily: d }).daily;
-  assert.deepEqual(daily({ last: 5, streak: 2, stars: 3, best: 900 }), { last: 5, streak: 2, stars: 3, best: 900, code: '', posted: 0 }, 'a save from before the board');
-  assert.deepEqual(daily({ last: 5, streak: 2, stars: 3, best: 900, code: 'ATR1.QUJD', posted: 700 }), { last: 5, streak: 2, stars: 3, best: 900, code: 'ATR1.QUJD', posted: 700 });
+  assert.deepEqual(daily({ last: 5, streak: 2, stars: 3, best: 900 }), { last: 5, streak: 2, stars: 3, best: 900, code: '', posted: 0, sim: '' }, 'a save from before the board');
+  assert.deepEqual(daily({ last: 5, streak: 2, stars: 3, best: 900, code: 'ATR1.QUJD', posted: 700, sim: '51145932' }), { last: 5, streak: 2, stars: 3, best: 900, code: 'ATR1.QUJD', posted: 700, sim: '51145932' });
+  for (const junk of [5, null, {}, 'XYZ', '5114593', '51145932 ', '<b>']) assert.equal(daily({ last: 5, sim: junk }).sim, '', String(junk));
   for (const junk of [5, null, {}, ['ATR1.x'], 'ATL1.QUJD', 'ATR1.<b>', 'ATR1.a b', 'ATR1.', 'ATR1.' + 'A'.repeat(2000)]) assert.equal(daily({ last: 5, code: junk }).code, '', String(junk).slice(0, 20));
   assert.equal(daily({ last: 5, posted: -4 }).posted, 0); assert.equal(daily({ last: 5, posted: 'x' }).posted, 0);
 });

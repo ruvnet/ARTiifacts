@@ -35,7 +35,7 @@ function fromV1(data) {
 export function loadSave(ids, seed = null) {
   const n = ids.length;
   const save = { v: 2, stars: zeros(n), best: zeros(n), more: [{ stars: zeros(n), best: zeros(n) }, { stars: zeros(n), best: zeros(n) }], unlocked: 1,
-    endless: { stage: 0, score: 0, run: null }, daily: { last: -1, streak: 0, stars: 0, best: 0, code: '', posted: 0 },
+    endless: { stage: 0, score: 0, run: null }, daily: { last: -1, streak: 0, stars: 0, best: 0, code: '', posted: 0, sim: '' },
     sound: true, music: true, haptics: true, player: false, tutorial: 0, prefer: 'auto' };
   let data = seed;
   if (!data) {
@@ -55,8 +55,9 @@ export function loadSave(ids, seed = null) {
     save.endless.stage = whole(e.stage); save.endless.score = whole(e.score);
     if (e.run && e.run.hearts > 0 && e.run.n > 0) save.endless.run = { seed: seedOf(e.run.seed), n: whole(e.run.n), hearts: whole(e.run.hearts, 3), score: whole(e.run.score) };
   }
-  // code: the best game of day `last` as a replay code, for the Daily board; posted: the score of it the board has
-  if (d) save.daily = { last: Number.isFinite(d.last) ? d.last | 0 : -1, streak: whole(d.streak), stars: whole(d.stars, 3), best: whole(d.best), code: codeOf(d.code), posted: whole(d.posted) };
+  // code: the best game of day `last` as a replay code, for the Daily board; posted: the score of it the board has;
+  // sim: the rules (the build's fingerprint) that game was played under
+  if (d) save.daily = { last: Number.isFinite(d.last) ? d.last | 0 : -1, streak: whole(d.streak), stars: whole(d.stars, 3), best: whole(d.best), code: codeOf(d.code), posted: whole(d.posted), sim: /^[0-9a-f]{8}$/.test(d.sim) ? d.sim : '' };
   save.sound = data.sound !== false;
   save.music = data.music !== false;
   save.haptics = data.haptics !== false;

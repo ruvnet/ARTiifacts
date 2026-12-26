@@ -18,6 +18,7 @@ Worker `angry-terds` (`worker.js`). See ADR-030 for why. The same Worker answers
 | D1 database | `angry-terds-daily` (`b33421e4-5ab3-4971-911b-551fe2f9c7b1`), bound as `DB`: the board's rows, schema in `schema.sql` |
 | `SIMS` | the rules that have a board: the fingerprints `tools/build.mjs` prints ("rules ..."), separated by commas |
 | `RATE` | rate limit binding, namespace `8301`: 20 posts a minute from one address |
+| `READS` | rate limit binding, namespace `8302`: 120 reads a minute from one address, counting only reads that reach the database |
 
 ## Release
 
@@ -50,10 +51,17 @@ it (ADR-032). What the owner may want to do by hand, in the D1 console or with `
 SELECT day, sim, COUNT(*) AS rows, MAX(score) AS top FROM daily GROUP BY day, sim ORDER BY day DESC;   -- what is there
 DELETE FROM daily WHERE day = 359 AND score > 200000;     -- made-up scores burying a day's real rows
 DELETE FROM daily WHERE day = 359;                        -- or the whole day
+-- after either: set the boards' counts right again (a board takes about 2,000 rows, by this count)
+DELETE FROM boards WHERE day = 359;
+INSERT INTO boards (day, sim, n) SELECT day, sim, COUNT(*) FROM daily WHERE day = 359 GROUP BY day, sim;
 ```
 
-Days count from 1 January 2026 (25 December 2026 is day 358). To switch the board off, remove the `DB` binding: the
-game says the board is having a rest and plays on.
+Days count from 1 January 2026 (25 December 2026 is day 358). The Worker answers a board from memory for a few
+seconds, so a cleared day shows within five. To switch the board off, remove the `DB` binding: the game says the
+board is having a rest and plays on.
+
+If the schema changes (`schema.sql`), change the database before the Worker that needs it is deployed. Release 4
+replaced the first schema while the board was an hour old and empty.
 
 ## Roll back
 
@@ -62,10 +70,18 @@ Set `SITE_SHA` and `MANIFEST_SHA256` back to the release before. Its files are s
 | Release | `SITE_SHA` | `MANIFEST_SHA256` |
 |---|---|---|
 | 2026-12-25, build `868179e88bda`: first release, with offline play | `977b57031ed486377b7eb52c41d32d84f47db453` | `b0410b9de1fac60c40c6d3719cdb227723450a354a443c6bcc98b2087a63b97f` |
-| 2026-12-25, build `fa17641c495a`: fixes from the independent review (live) | `c73511a3603703768714a016edbc0802c3dce94a` | `7217fd4f35691bbe986d71c43417e72b8079a53ae85b45ef4a669a40a576d48f` |
+| 2026-12-25, build `fa17641c495a`: fixes from the independent review | `c73511a3603703768714a016edbc0802c3dce94a` | `7217fd4f35691bbe986d71c43417e72b8079a53ae85b45ef4a669a40a576d48f` |
+| 2026-12-26, build `4a0f0c227aa0`, rules `51145932`: the Daily board (live) | `e274b220c93625a4221f1fb12b6c2828a7ddff18` | `caabb3a161bbd19d04df1b9f74a1ce3e521f18750f74ef6c1f6ba79fc57c3907` |
 
-The Worker's script changed with the second release (a failed write to KV is no longer an error): what is deployed is
-`worker.js` as of that commit, SHA-256 `805bc405838c6df206b667cbe74f9da2e97a5302e9953c0984a00571c1df3851`. A browser that held the first
-release took the second by itself on its next visit (checked in desktop Chrome: one reload, the old store gone).
+What is deployed since the third release is the pair `worker.js` (SHA-256 `8dd4aad520cb89329f0ee421127a5dd40b7abfc75fcf007289b987c46a7920c0`)
+and `daily.js` (`b100e1adf6d7b59272b574e337a34b406079e31c7c8b866491e92a3cf4e7bcb5`), taken from KV under those hashes after the
+release was pinned. To roll back to a release from before the board, the script of that release has to be deployed
+too (its `worker.js` alone, from that commit); the board's rows stay in D1 untouched.
+
+A browser that held the first release took the second by itself on its next visit (checked in desktop Chrome: one
+reload, the old store gone).
+
+`node tools/live-board.mjs https://terds.ruv.io` checks the live board from a clean browser through to a real post.
+It leaves two rows (one of them made up, to see it dropped) and prints the hashes to delete them by.
 
 The KV namespace's id is `bf0f2af6658145439fee9317a0f866a4`. The Worker has no workers.dev address.

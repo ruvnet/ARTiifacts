@@ -458,20 +458,27 @@ On the site only. Inside Claude `createBoard` returns null, `__terd.board()` is 
 - **Server** (`deploy/daily.js`, reached through `deploy/worker.js` for every path under `/api/`):
   - `GET /api/daily?day=<days since 2026-01-01>&sim=<8 hex>` gives `{ ok: true, day, rows: [{ who, code, at }] }`:
     at most 30 rows, best first, the earlier of two equal scores first. `who` is 20 hex, `code` a replay code.
-  - `POST /api/daily` with JSON `{ key: <32 hex>, sim: <8 hex>, code: "ATR1..." }` gives
-    `{ ok: true, who, best, rank }`. Kept only if it betters that device's row. `rank` counts unconfirmed rows too:
-    the page does not show it.
+  - `POST /api/daily` with JSON `{ key: <32 hex>, sim: <8 hex>, code: "ATR1..." }` gives `{ ok: true, who, best }`.
+    Kept only if it betters that device's row. The code must be in the one spelling the game writes; the same
+    throws under another key are refused (`taken`), whatever score or stars are claimed for them.
   - A refusal is `{ ok: false, why }`: `form`, `code`, `day`, `rules` (400), `elsewhere` (403), `path` (404),
     `method` (405), `taken` (409), `long` (413), `type` (415), `slow` (429), `full`, `off`, `down` (503).
-  - Bindings: `DB` (D1), `SIMS` (fingerprints that have a board, separated by commas), `RATE` (optional).
-  - Table `daily (day, sim, who, score, code, at)`, primary key `(day, sim, who)`, unique `(day, sim, code)`.
+  - Bindings: `DB` (D1), `SIMS` (fingerprints that have a board, separated by commas), `RATE` and `READS` (optional
+    rate limits by address: posts, and reads that reach the database).
+  - Table `daily (day, sim, who, score, code, run, at)`, primary key `(day, sim, who)`, unique `(day, sim, run)`;
+    `run` is 32 hex of a SHA-256 over the bytes of the throws. Table `boards (day, sim, n)` counts a board's rows.
+  - A board is answered from the isolate's memory for 5 s (300 s for days before yesterday); a post forgets the
+    answer in the isolate that took it. `forget()` is for tests.
 - **Page** (`web/src/board.js`): `createBoard(site, { sim })` gives `{ sim, me(), load(day), post(code) }`.
   `rowsFrom(data, day)` keeps only well-formed codes of a Daily game of that day, one per player, best first.
   `confirmRows(rows, { holds, show, known, want = 10, budget = 3000 })` plays rows back one a turn; a row is
-  `wait`, then `ok` or gone. Errors are `BoardError` with `kind`: `offline`, `slow`, `full`, `down`, `taken`,
+  `wait`, then `ok` or gone. `holds` (main.js) asks for a win with the row's score and stars and `sameThrows` between
+  the throws played and the throws listed. `withMine(rows, { who, code }, day)` puts the device's own fresh post
+  among rows the server still answered from memory. Errors are `BoardError` with `kind`: `offline`, `slow`, `full`, `down`, `taken`,
   `rules`, `refused`; `boardWords(error)` is what the sheet says.
 - **Device:** localStorage `angry-terds-board-key` holds the key (made at the first post). The save's `daily` has
-  `code` (the best game of day `last` that fits a code) and `posted` (the score of it the board has).
+  `code` (the best game of day `last` that fits a code), `posted` (the score of it the board has) and `sim` (the
+  rules it was played under; under other rules `code` and `posted` are dropped at start).
 - **Rules fingerprint:** `SIM` from the build's virtual module `terd-sim`: SHA-256 over `web/src/sim/*.js`,
   `web/src/levels/*.js` and the physics core, first 8 hex. `tools/build.mjs` prints it ("rules ...").
 - **Sheet:** `ui.showBoard`, `boardRows`, `boardStatus`, `boardPost`, `setBoard`. Rows are built with textContent.

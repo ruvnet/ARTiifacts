@@ -3,9 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createBoard, rowsFrom, nameOf, whoOf, confirmRows, boardWords, BoardError, BOARD_KEY, BOARD_ROWS } from '../../web/src/board.js';
+import { createBoard, rowsFrom, withMine, sameThrows, nameOf, whoOf, confirmRows, boardWords, BoardError, BOARD_KEY, BOARD_ROWS } from '../../web/src/board.js';
 import { packReplay } from '../../web/src/share/replay-code.js';
-import { daily, dayNow, whoOf as serverWhoOf } from '../../deploy/daily.js';
+import { daily, dayNow, forget, whoOf as serverWhoOf } from '../../deploy/daily.js';
 import { d1 } from '../../tools/lib/d1.mjs';
 
 const SIM = '0a1b2c3d', SITE = { build: 'test' };
@@ -51,12 +51,12 @@ test('board page: there is no board without the site, without rules to name, or 
 
 test('board page: a device makes its key at its first post, keeps it, and never sends it to read', async () => {
   const calls = [], storage = memory();
-  const board = createBoard(SITE, { sim: SIM, storage, bytes: (n) => Uint8Array.from({ length: n }, (_, i) => i + 1), ask: async (url, init) => { calls.push([url, init]); return init.method === 'POST' ? answer(200, { ok: true, who: who(77), best: 500, rank: 3 }) : answer(200, { ok: true, rows: [] }); } });
+  const board = createBoard(SITE, { sim: SIM, storage, bytes: (n) => Uint8Array.from({ length: n }, (_, i) => i + 1), ask: async (url, init) => { calls.push([url, init]); return init.method === 'POST' ? answer(200, { ok: true, who: who(77), best: 500 }) : answer(200, { ok: true, rows: [] }); } });
   assert.equal(await board.me(), null, 'nobody yet');
   await board.load(359);
   assert.equal(calls[0][0], './api/daily?day=359&sim=' + SIM); assert.equal(calls[0][1].method, undefined); assert.equal(calls[0][1].cache, 'no-store');
   assert.equal(storage.map.size, 0, 'reading makes no key');
-  assert.deepEqual(await board.post(codeOf(359, 500)), { who: who(77), best: 500, rank: 3 });
+  assert.deepEqual(await board.post(codeOf(359, 500)), { who: who(77), best: 500 });
   const key = storage.map.get(BOARD_KEY);
   assert.equal(key, '0102030405060708090a0b0c0d0e0f10');
   assert.deepEqual(JSON.parse(calls[1][1].body), { key, sim: SIM, code: codeOf(359, 500) }); assert.equal(calls[1][1].headers['content-type'], 'application/json');
@@ -69,10 +69,10 @@ test('board page: a device makes its key at its first post, keeps it, and never 
 
 test('board page: where storage is closed the key lasts the visit, and a bad stored key is not used', async () => {
   const sent = [], closed = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
-  const board = createBoard(SITE, { sim: SIM, storage: closed, ask: async (url, init) => { sent.push(JSON.parse(init.body).key); return answer(200, { ok: true, who: who(1), best: 1, rank: 1 }); } });
+  const board = createBoard(SITE, { sim: SIM, storage: closed, ask: async (url, init) => { sent.push(JSON.parse(init.body).key); return answer(200, { ok: true, who: who(1), best: 1 }); } });
   await board.post(codeOf(1, 5)); await board.post(codeOf(1, 6));
   assert.match(sent[0], /^[0-9a-f]{32}$/); assert.equal(sent[0], sent[1]);
-  const odd = createBoard(SITE, { sim: SIM, storage: memory({ [BOARD_KEY]: '<script>' }), ask: async (url, init) => { sent.push(JSON.parse(init.body).key); return answer(200, { ok: true, who: who(1), best: 1, rank: 1 }); } });
+  const odd = createBoard(SITE, { sim: SIM, storage: memory({ [BOARD_KEY]: '<script>' }), ask: async (url, init) => { sent.push(JSON.parse(init.body).key); return answer(200, { ok: true, who: who(1), best: 1 }); } });
   await odd.post(codeOf(1, 5));
   assert.match(sent[2], /^[0-9a-f]{32}$/);
 });
@@ -89,12 +89,51 @@ test('board page: every way the board can fail has its own plain words', async (
   assert.equal(await kindOf(async () => answer(400, { ok: false, why: 'code' }), true), 'refused');
   assert.equal(await kindOf(async () => answer(409, { ok: false, why: 'taken' }), true), 'taken');
   assert.equal(await kindOf(async () => answer(400, { ok: false, why: 'rules' })), 'rules');
-  assert.equal(await kindOf(async () => answer(200, { ok: true, who: 'me', best: 5, rank: 1 }), true), 'down', 'a post answered with a who that is not a hash');
-  assert.equal(await kindOf(async () => answer(200, { ok: true, who: who(1), best: '5', rank: 1 }), true), 'down');
+  assert.equal(await kindOf(async () => answer(200, { ok: true, who: 'me', best: 5 }), true), 'down', 'a post answered with a who that is not a hash');
+  assert.equal(await kindOf(async () => answer(200, { ok: true, who: who(1), best: '5' }), true), 'down');
   const said = ['offline', 'slow', 'full', 'down', 'taken', 'rules', 'refused'].map((kind) => boardWords(new BoardError(kind)));
   assert.ok(said.every((words) => words.length > 20) && new Set(said).size === said.length, 'each has words of its own');
   assert.equal(boardWords(new Error('other')), boardWords(new BoardError('down')));
   assert.equal(boardWords(null), boardWords(new BoardError('down')));
+});
+
+test('board page: right after a post the device\'s own game is among the rows, whatever the server\'s memory still says', () => {
+  const day = 359, other = { who: who(2), code: codeOf(day, 700) }, mine = { who: who(1), code: codeOf(day, 900, [{ ...TAPE[0], f: 95 }]) };
+  const view = (rows) => rows.map((r) => [r.who, r.score, r.state]);
+  assert.deepEqual(view(withMine(rowsFrom({ rows: [other] }, day), mine, day)), [[who(1), 900, 'wait'], [who(2), 700, 'wait']], 'not there yet: put in, unchecked like any row');
+  const stale = rowsFrom({ rows: [other, { who: who(1), code: codeOf(day, 300) }] }, day);
+  assert.deepEqual(view(withMine(stale, mine, day)), [[who(1), 900, 'wait'], [who(2), 700, 'wait']], 'there as it was before it was bettered: replaced');
+  const fresh = rowsFrom({ rows: [other, mine] }, day);
+  assert.equal(withMine(fresh, mine, day), fresh, 'there already: nothing to do');
+  const ahead = rowsFrom({ rows: [{ who: who(1), code: codeOf(day, 950) }] }, day);
+  assert.equal(withMine(ahead, mine, day), ahead, 'a better row of this device is left alone');
+  assert.equal(withMine(fresh, null, day), fresh); assert.equal(withMine(fresh, { who: who(1), code: 'junk' }, day), fresh);
+  assert.equal(withMine(fresh, { who: who(1), code: codeOf(day + 1, 999) }, day), fresh, 'a game of another day is no row of this board');
+});
+
+test('board page: a row holds up only if playing it back makes exactly the throws it lists', async () => {
+  const a = [{ f: 90, k: 0, a: 12000, p: 1500, t: -1 }, { f: 400, k: 1, a: -3000, p: 9000, t: 30 }];
+  assert.ok(sameThrows(a, a.map((t) => ({ ...t }))));
+  assert.ok(sameThrows([], []));
+  assert.equal(sameThrows(a, a.slice(0, 1)), false, 'the game was over before the last throw listed');
+  assert.equal(sameThrows(a.slice(0, 1), a), false);
+  for (const key of ['f', 'k', 'a', 'p', 't']) assert.equal(sameThrows(a, [a[0], { ...a[1], [key]: a[1][key] + 1 }]), false, key);
+  assert.equal(sameThrows(a, [{ ...a[0], t: 700 }, a[1]]), false, 'a tap that is listed and never did anything');
+  // and with the real physics: a game played back gives back its own throws, a tap added to it does not
+  const fs = await import('node:fs'), { loadCore } = await import('../../web/src/sim/core.js'), { runTape } = await import('../../web/src/sim/replay.js');
+  const { STAGES } = await import('../../web/src/levels/levels.js'), { replay } = await import('../../web/src/sim/solver.js');
+  const core = await loadCore(fs.readFileSync(new URL('../../web/wasm/terd_core.wasm', import.meta.url))), stage = STAGES[0][0];
+  const game = replay(core, stage, stage.solution), tape = game.tape.map((t) => ({ ...t }));
+  assert.ok(game.result.won && tape.length > 0);
+  const again = runTape(core, stage, tape);
+  assert.ok(again.ok && again.session.result.score === game.result.score && sameThrows(again.session.tape, tape), 'an honest game');
+  const padded = [...tape, { f: tape.at(-1).f + 3000, k: stage.ammo[0], a: 9000, p: 4000, t: -1 }], more = runTape(core, stage, padded);
+  assert.ok(more.session.result.won && more.session.result.score === game.result.score && !sameThrows(more.session.tape, padded), 'the same game with a throw added after the win: same score, not the same throws');
+  const untapped = tape.findLastIndex((t) => t.t < 0);
+  if (untapped >= 0) {
+    const tapped = tape.map((t, i) => (i === untapped ? { ...t, t: 1150 } : t)), run = runTape(core, stage, tapped);
+    assert.ok(!(run.ok && run.session.result && run.session.result.won && run.session.result.score === game.result.score && sameThrows(run.session.tape, tapped)), 'a tap added that does nothing is seen');
+  }
 });
 
 // ---------------------------------------------------------------- confirming rows
@@ -146,6 +185,7 @@ test('board page: a row confirmed once is not played again, and stop() ends the 
 
 // ---------------------------------------------------------------- the page against the real server
 test('board page: two devices post through the real server module, and each reads the other\'s row', async () => {
+  forget();
   const db = d1(fs.readFileSync(new URL('../../deploy/schema.sql', import.meta.url), 'utf8')), env = { DB: db, SIMS: SIM + ',ffffffff' }, ctx = { waitUntil() {} }, today = dayNow();
   const ask = async (url, init = {}) => {
     const full = new URL(url, 'https://terds.ruv.io/');
@@ -153,8 +193,9 @@ test('board page: two devices post through the real server module, and each read
   };
   const one = createBoard(SITE, { sim: SIM, storage: memory(), ask }), two = createBoard(SITE, { sim: SIM, storage: memory(), ask });
   assert.deepEqual(await one.load(today), []);
-  const first = await one.post(codeOf(today, 500)), second = await two.post(codeOf(today, 800));
-  assert.deepEqual([first.best, first.rank, second.best, second.rank], [500, 1, 800, 1]);
+  const other = [{ ...TAPE[0], f: 91 }];                                       // a game of the second device's own
+  const first = await one.post(codeOf(today, 500)), second = await two.post(codeOf(today, 800, other));
+  assert.deepEqual([first.best, second.best, first.who, second.who], [500, 800, await one.me(), await two.me()]);
   assert.deepEqual((await one.post(codeOf(today, 400))).best, 500, 'a worse game leaves the row alone');
   const rows = await one.load(today);
   assert.deepEqual(rows.map((r) => [r.who, r.score]), [[await two.me(), 800], [await one.me(), 500]]);
@@ -162,7 +203,10 @@ test('board page: two devices post through the real server module, and each read
   assert.deepEqual(await createBoard(SITE, { sim: 'ffffffff', storage: memory(), ask }).load(today), [], 'a build with other rules sees a board of its own');
   await assert.rejects(one.post(packReplay({ ref: { stage: 'w1-1' }, score: 5, stars: 1, tape: TAPE })), (e) => e.kind === 'refused');
   await assert.rejects(two.post(codeOf(today, 500)), (e) => e.kind === 'taken', 'the first device\'s very game, sent by the second');
+  await assert.rejects(two.post(codeOf(today, 99999)), (e) => e.kind === 'taken', 'and the same throws with a higher score claimed for them');
   await assert.rejects(createBoard(SITE, { sim: '12345678', storage: memory(), ask }).load(today), (e) => e.kind === 'rules', 'a build no release names');
   db.down = new Error('D1 is away');
+  assert.equal((await one.load(today)).length, 2, 'for a few seconds the server still answers from memory');
+  forget();                                                                    // the seconds pass
   await assert.rejects(one.load(today), (e) => e.kind === 'down');
 });

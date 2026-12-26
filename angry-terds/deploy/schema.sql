@@ -6,9 +6,15 @@ CREATE TABLE IF NOT EXISTS daily (
   who   TEXT    NOT NULL,   -- 20 hex digits: a hash of the random key the device made. No name, no address.
   score INTEGER NOT NULL,   -- what the code claims. Every copy of the game replays the code before it shows the row.
   code  TEXT    NOT NULL,   -- the replay code ("ATR1..."): the day, the score and every throw
+  run   TEXT    NOT NULL,   -- 32 hex digits: a hash of the throws alone, whatever score and stars the code claims
   at    INTEGER NOT NULL,   -- seconds since 1970 when the row was last bettered
   PRIMARY KEY (day, sim, who)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS daily_top ON daily (day, sim, score DESC, at);
--- the same throws are on a board once: whoever copies a row's code and posts it as theirs is refused
-CREATE UNIQUE INDEX IF NOT EXISTS daily_code ON daily (day, sim, code);
+-- the same throws are on a board once: whoever copies a row's game and posts it as theirs is refused
+CREATE UNIQUE INDEX IF NOT EXISTS daily_run ON daily (day, sim, run);
+-- how many rows a board holds, kept beside the rows so that the cap costs one read and not a count of thousands
+CREATE TABLE IF NOT EXISTS boards (
+  day INTEGER NOT NULL, sim TEXT NOT NULL, n INTEGER NOT NULL,
+  PRIMARY KEY (day, sim)
+) WITHOUT ROWID;

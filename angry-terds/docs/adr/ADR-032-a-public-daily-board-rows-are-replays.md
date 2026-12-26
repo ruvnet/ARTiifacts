@@ -27,9 +27,13 @@ the game already packs a game into a replay code of a few hundred bytes that any
 - **The server checks the form, the device checks the game.** The Worker reads a code the way the game does
   (format, checksum, ranges: the same as `unpackReplay` and `validTape`, held to each other by a test) and keeps it.
   A device that shows a board plays each row's throws back on a spare physics core first, best first, one row a
-  turn, and shows a row as confirmed only if the stage is won with exactly that score. A row that does not hold up
-  is taken out and counted ("2 scores did not hold up when played back"). A player's place is counted among the
-  rows the device confirmed, never taken from the server.
+  turn, and shows a row as confirmed only if playing it back makes exactly the throws it lists and wins the stage
+  with the score and the stars it says. A row that does not hold up is taken out and counted ("2 scores did not
+  hold up when played back"). A player's place is counted among the rows the device confirmed, never taken from the
+  server. A device's own post is played back like any other row.
+- **One game, one row.** On the server a code has one spelling (every number the short way, every letter the way
+  the game writes it), and a row is known by a hash of its throws alone, whatever score and stars the code claims
+  for them. The same throws under another key are refused.
 - **No names, no accounts.** A device makes a random 128-bit key at its first post and keeps it. The server keeps
   only 80 bits of a hash of it, enough for that device to better its own row and nobody else's. The board shows a
   name made from the hash ("Sneaky Raccoon 42"). Addresses are not stored; the rate limit by address is
@@ -39,9 +43,12 @@ the game already packs a game into a replay code of a few hundred bytes that any
   stages (`sim`, 8 hex). A board belongs to a day and a fingerprint, so two builds that could not confirm each
   other's games never share one. The Worker gives a board only to the fingerprints named in `SIMS`, so nobody can
   open boards of their own.
-- **Bounds:** a post is at most 4 KB, read no further than that; 2,000 rows a day and fingerprint; 30 days kept; 30
-  rows sent, 10 shown; the very same throws are on a board once (a copied code is refused); a day at most one from
-  the server's own.
+- **Bounds:** a post is at most 4 KB, read no further than that; about 2,000 rows a day and fingerprint, counted in a
+  row of its own beside them; 30 days kept; 30 rows sent, 10 shown; a day at most one from the server's own. A board
+  is answered from the Worker's memory for five seconds (five minutes once its day is over everywhere), and what
+  does reach the database is limited by address: 20 posts and 120 reads a minute.
+- **A kept game belongs to its rules.** The save holds the fingerprint a game was played under; under another, the
+  kept game is dropped instead of offered to a board that could not confirm it.
 - **The board is not the game.** `/api/` never throws into the Worker's file serving, and the page treats every
   failure as words in the sheet ("The board is having a rest"). With the board down, off or out of reach the game
   plays as before.
@@ -56,15 +63,25 @@ the game already packs a game into a replay code of a few hundred bytes that any
   thirty of them above the real rows mean the real rows of that day reach nobody. The rate limit slows this; one
   SQL statement clears a day (deploy/README.md). The cure is a referee on the server: the simulation and the core
   inside a Worker with the CPU to run them. The rows already hold everything that would need.
-- **Known limit: near copies.** A copied code is refused, a copied game with one throw nudged is a game that wins
-  with its own score. That is cheating a casual board cannot see.
+- **Known limit: near copies.** The same throws are refused, however they are dressed. A copied game with one throw
+  moved by a frame, or an angle by a hair, is a game that wins with its own score: cheating a casual board cannot
+  see, and enough such copies fill a day's places as made-up scores bury them.
+- **Known limit: a free plan's reads.** A flood from many addresses can use up the database's reads for the day. The
+  board then rests until the next day; the game and the site are not touched.
 - The day is the device's own calendar day, as it always was for the Daily stage.
 - Confirming costs the viewer about 10 ms a row (a two-throw game), 3 seconds at most in all; what is not confirmed
   in that time is not shown. A hostile row of the longest length a code allows costs up to about 1.7 s once.
 - A release that changes the physics or the stages starts new boards, and its fingerprint has to be added to
   `SIMS`. A release that changes pictures, sound or screens keeps the boards.
 
+## Review
+The first release of the board was reviewed by its author only. An independent review an hour later found one high
+finding (copies under other spellings), two medium and two low; all were acted on in the next release
+(docs/REVIEW-2026-12-26.md). This record describes the board after those fixes.
+
 ## Tests
-`tests/unit/daily.test.mjs` (18, the server against a real SQLite database), `tests/unit/board.test.mjs` (12, the
-page side, and the page against the real server module), `tests/visual/board.mjs` (41, the real Worker and a real
-browser: reach, confirm, drop, watch, post, better, reload, sideways, down, no connection).
+`tests/unit/daily.test.mjs` (23, the server against a real SQLite database), `tests/unit/board.test.mjs` (14, the
+page side, the page against the real server module, and confirmation against the real physics),
+`tests/visual/board.mjs` (46, the real Worker and a real browser: reach, confirm, drop five kinds of made-up row,
+watch, post, better, reload, sideways, small screens, down, no connection), `tools/live-board.mjs` (10, the live
+site from a clean browser through to a real post).

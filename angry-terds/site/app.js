@@ -9522,7 +9522,7 @@ function loadSave(ids2, seed = null) {
     more: [{ stars: zeros(n), best: zeros(n) }, { stars: zeros(n), best: zeros(n) }],
     unlocked: 1,
     endless: { stage: 0, score: 0, run: null },
-    daily: { last: -1, streak: 0, stars: 0, best: 0, code: "", posted: 0 },
+    daily: { last: -1, streak: 0, stars: 0, best: 0, code: "", posted: 0, sim: "" },
     sound: true,
     music: true,
     haptics: true,
@@ -9559,7 +9559,7 @@ function loadSave(ids2, seed = null) {
     save2.endless.score = whole2(e.score);
     if (e.run && e.run.hearts > 0 && e.run.n > 0) save2.endless.run = { seed: seedOf2(e.run.seed), n: whole2(e.run.n), hearts: whole2(e.run.hearts, 3), score: whole2(e.run.score) };
   }
-  if (d) save2.daily = { last: Number.isFinite(d.last) ? d.last | 0 : -1, streak: whole2(d.streak), stars: whole2(d.stars, 3), best: whole2(d.best), code: codeOf(d.code), posted: whole2(d.posted) };
+  if (d) save2.daily = { last: Number.isFinite(d.last) ? d.last | 0 : -1, streak: whole2(d.streak), stars: whole2(d.stars, 3), best: whole2(d.best), code: codeOf(d.code), posted: whole2(d.posted), sim: /^[0-9a-f]{8}$/.test(d.sim) ? d.sim : "" };
   save2.sound = data.sound !== false;
   save2.music = data.music !== false;
   save2.haptics = data.haptics !== false;
@@ -11079,6 +11079,12 @@ function rowsFrom(data, day) {
   }
   return rows.sort((a, b) => b.score - a.score);
 }
+function withMine(rows, mine, day) {
+  const [own] = mine ? rowsFrom({ rows: [mine] }, day) : [];
+  if (!own || rows.some((r) => r.who === own.who && r.score >= own.score)) return rows;
+  return [...rows.filter((r) => r.who !== own.who), own].sort((a, b) => b.score - a.score);
+}
+var sameThrows = (a, b) => a.length === b.length && a.every((s, i) => s.f === b[i].f && s.k === b[i].k && s.a === b[i].a && s.p === b[i].p && s.t === b[i].t);
 var BoardError = class extends Error {
   constructor(kind) {
     super("board: " + kind);
@@ -11145,13 +11151,13 @@ function createBoard(site, { sim, url = "./api/daily", ask = globalThis.fetch &&
     async load(day) {
       return rowsFrom(await call(`${url}?day=${day | 0}&sim=${sim}`), day);
     },
-    /** Posts a game by its code. Returns { who, best, rank }: the row's best score now, and its place. Throws a BoardError. */
+    /** Posts a game by its code. Returns { who, best }: this device's name on the board and its row's best score now. Throws a BoardError. */
     async post(code) {
       const k = myKey(true);
       const data = await call(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: k, sim, code }) });
-      if (!WHO2.test(data.who || "") || !Number.isInteger(data.best) || !Number.isInteger(data.rank)) throw new BoardError("down");
+      if (!WHO2.test(data.who || "") || !Number.isInteger(data.best)) throw new BoardError("down");
       who = data.who;
-      return { who: data.who, best: data.best, rank: data.rank };
+      return { who: data.who, best: data.best };
     }
   };
 }
@@ -11960,7 +11966,7 @@ function endOfDaily(r, left) {
 var codeScore = (code) => code ? unpackReplay(code)?.score ?? 0 : 0;
 var canPost = (day) => !!board && save.daily.last === day && codeScore(save.daily.code) > save.daily.posted;
 var count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-async function openBoard(day = today(), back = null, note2 = "") {
+async function openBoard(day = today(), back = null, note2 = "", posted = null) {
   if (!board) return;
   if (boardView && boardView.run) boardView.run.stop();
   const view = boardView = { day, back, rows: [], run: null, me: null };
@@ -11969,6 +11975,7 @@ async function openBoard(day = today(), back = null, note2 = "") {
   let rows;
   try {
     [rows, view.me] = await Promise.all([board.load(day), board.me()]);
+    rows = withMine(rows, posted, day);
     bench3 ??= await core.twin();
   } catch (e) {
     if (boardView === view) ui.boardStatus(boardWords(e), true);
@@ -11981,8 +11988,8 @@ async function openBoard(day = today(), back = null, note2 = "") {
   }
   const stage = dailyStage(day);
   const holds = (row) => {
-    const { session, ok } = runTape(bench3, stage, row.tape);
-    return ok && !!session.result && session.result.won && session.result.score === row.score;
+    const { session, ok } = runTape(bench3, stage, row.tape), r = session.result;
+    return ok && !!r && r.won && r.score === row.score && r.stars === row.stars && sameThrows(session.tape, row.tape);
   };
   view.run = confirmRows(rows, { holds, known: confirmed, later: (fn) => setTimeout(fn, TEST ? 0 : 30), show: ({ rows: list, dropped, unchecked, done }) => {
     if (boardView !== view) return;
@@ -11992,10 +11999,10 @@ async function openBoard(day = today(), back = null, note2 = "") {
       ui.boardStatus("Playing the throws back");
       return;
     }
-    const place2 = list.findIndex((r) => r.who === view.me), posted = !!note2;
+    const place2 = list.findIndex((r) => r.who === view.me), posted2 = !!note2;
     const words = [
       note2,
-      place2 >= 0 ? `You are number ${place2 + 1}.` : posted ? "Your score is below the ones shown." : "",
+      place2 >= 0 ? `You are number ${place2 + 1}.` : posted2 ? "Your score is below the ones shown." : "",
       dropped ? `${count(dropped, "score", "scores")} did not hold up when played back.` : "",
       unchecked ? `${count(unchecked, "more score was", "more scores were")} not checked.` : ""
     ];
@@ -12015,13 +12022,12 @@ async function postToBoard() {
   ui.boardPost(true, true);
   ui.boardStatus("Posting");
   try {
-    await board.post(code);
-    confirmed.set(code, true);
+    const { who } = await board.post(code);
     if (save.daily.last === view.day) {
       save.daily.posted = Math.max(save.daily.posted, score);
       persist();
     }
-    if (boardView === view) await openBoard(view.day, view.back, "Posted.");
+    if (boardView === view) await openBoard(view.day, view.back, "Posted.", { who, code });
   } catch (e) {
     if (boardView === view) {
       ui.boardPost(true, false);
@@ -12287,6 +12293,11 @@ async function boot(hot2) {
   }
   board = createBoard(globalThis.terdSite, { sim: SIM });
   ui.setBoard(!!board);
+  if (save.daily.sim !== SIM) {
+    save.daily.code = "";
+    save.daily.posted = 0;
+    save.daily.sim = SIM;
+  }
   const h = globalThis.claude && globalThis.claude.hot;
   if (h && h.snapshot) h.snapshot(() => ({ save: packSave(save, IDS), screen: hotScreen(), kind: app.kind, level: app.level, id: IDS[app.level], mode: app.mode }));
   if (!TEST) requestAnimationFrame((now) => {

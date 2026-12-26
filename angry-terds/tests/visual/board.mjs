@@ -7,7 +7,7 @@
 //   node tools/build.mjs && node tools/site.mjs && node tests/visual/board.mjs      captures in artifacts/visual/v13-board/
 import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http'; import crypto from 'node:crypto';
 import worker from '../../deploy/worker.js';
-import { whoOf, readCode } from '../../deploy/daily.js';
+import { whoOf, readCode, runOf, forget } from '../../deploy/daily.js';
 import { launch, openPage, ROOT } from '../../tools/lib/browser.mjs';
 import { d1 } from '../../tools/lib/d1.mjs';
 import { loadCore } from '../../web/src/sim/core.js';
@@ -31,13 +31,13 @@ for (let seed = 1; seed <= 40 && wins.size < 3; seed += 1) {
 }
 if (wins.size < 3) { console.log(`[v13-board] the solver found only ${wins.size} different wins of today's stage (${stage.id}): the test needs three`); process.exit(1); }
 const [low, mid, high] = [...wins.values()].sort((a, b) => a.score - b.score);
-// nine more games, each a throw made a little later: other players' rows for a full board (the same throws may be on it only once)
+// ten more games, each a throw made a little later: other players' rows for a full board (the same throws may be on it only once)
 const more = [];
-for (let late = 1; late <= 60 && more.length < 9; late += 1) {
+for (let late = 1; late <= 80 && more.length < 10; late += 1) {
   const from = [low, mid, high][late % 3], game = replay(core, stage, from.shots.map((s, i) => (i ? s : { ...s, wait: late })));
   if (game.result && game.result.won) more.push({ score: game.result.score, stars: game.result.stars, tape: game.tape.map((t) => ({ ...t })) });
 }
-if (more.length < 9) { console.log(`[v13-board] only ${more.length} more wins of today's stage were found: the test needs nine`); process.exit(1); }
+if (more.length < 10) { console.log(`[v13-board] only ${more.length} more wins of today's stage were found: the test needs ten`); process.exit(1); }
 const codeOf = (game, score = game.score, onDay = day) => packReplay({ ref: { daily: onDay }, score, stars: game.stars, tape: game.tape });
 
 // ---------------------------------------------------------------- the Worker with its board, behind a local address
@@ -91,7 +91,16 @@ const play = async (game) => {
   for (let i = 0; i < 12 && await T(() => document.getElementById('result').hidden); i += 1) await T(() => window.__terd.frame(60));
   return T(() => ({ result: window.__terd.state().result, sheet: !document.getElementById('result').hidden, more: document.getElementById('btn-more').hidden ? null : document.getElementById('btn-more-label').textContent }));
 };
-const plant = (who, code, score, at) => db.raw.prepare('INSERT INTO daily (day, sim, who, score, code, at) VALUES (?, ?, ?, ?, ?, ?)').run(day, sim, who, score, code, at);
+/** Puts a row in the database behind the Worker's back, as a vandal with the database in hand could, and makes the Worker forget what it last answered. */
+const plant = async (who, code, score, at) => {
+  const read = readCode(code);
+  db.raw.prepare('INSERT INTO daily (day, sim, who, score, code, run, at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(day, sim, who, score, code, read ? await runOf(read.throws) : 'no-run-' + who, at);
+  forget();
+};
+/** How many made-up rows are planted below: each a different way of passing something off as a game. */
+// (the fifth needs a game with a throw that was never tapped: not every day's stage is won with one)
+const untapped = [...more, low, mid, high].find((g) => g.tape.some((t) => t.t < 0)) || null;
+const FAKES = untapped ? 5 : 4, NOT_HELD = `${FAKES} scores did not hold up when played back.`;
 
 // ---- 1. the way in, and a day nobody has posted on
 await page.goto(base + '/');
@@ -109,18 +118,24 @@ await shot('empty');
 await page.click('#btn-board-close');
 check('closing it leaves the title', await T(() => document.getElementById('board').hidden && window.__terd.state().screen === 'title'));
 
-// ---- 2. other players' rows: one true game, and three that are not what they say
+// ---- 2. other players' rows: one true game, and six that are not what they say
 const friend = await whoOf('a'.repeat(32));
-plant(friend, codeOf(mid), mid.score, 100);
-plant(await whoOf('b'.repeat(32)), codeOf(high, high.score + 9000), high.score + 9000, 101);                       // a real game, a score made up
-plant(await whoOf('c'.repeat(32)), packReplay({ ref: { daily: day }, score: 999999, stars: 3, tape: [{ f: 90, k: stage.ammo[0], a: 12000, p: 1500, t: -1 }] }), 999999, 102);   // one weak throw
-plant(await whoOf('d'.repeat(32)), codeOf(mid, 888888, day + 1), 888888, 103);                                    // another day's game
-plant('e'.repeat(20), 'ATR1.not-a-code-at-all', 777777, 104);
+await plant(friend, codeOf(mid), mid.score, 100);
+await plant(await whoOf('b'.repeat(32)), codeOf({ ...high, tape: high.tape.map((t, i) => (i ? t : { ...t, f: t.f + 1 })) }, high.score + 9000), high.score + 9000, 101);   // a game much like a real one, a score made up
+await plant(await whoOf('c'.repeat(32)), packReplay({ ref: { daily: day }, score: 999999, stars: 3, tape: [{ f: 90, k: stage.ammo[0], a: 12000, p: 1500, t: -1 }] }), 999999, 102);   // one weak throw
+await plant(await whoOf('f'.repeat(32)), codeOf({ ...mid, tape: [...mid.tape, { f: mid.tape.at(-1).f + 2000, k: stage.ammo[0], a: 9000, p: 4000, t: -1 }] }), mid.score, 105);   // a real game with a throw added after the win
+await plant(await whoOf('9'.repeat(32) ), codeOf({ ...more[9], stars: (more[9].stars + 1) % 4 }), more[9].score, 106);                                        // a real game that claims other stars
+if (untapped) { // a real game that lists a tap its last tap-less throw never made
+  const at = untapped.tape.findLastIndex((t) => t.t < 0);
+  await plant(await whoOf('7'.repeat(31) + 'a'), codeOf({ ...untapped, tape: untapped.tape.map((t, i) => (i === at ? { ...t, t: 1150 } : t)) }), untapped.score, 107);
+}
+await plant(await whoOf('d'.repeat(32)), codeOf({ ...mid, tape: mid.tape.map((t, i) => (i ? t : { ...t, f: t.f + 2 })) }, 888888, day + 1), 888888, 103);   // another day's game: no row of this board
+await plant('e'.repeat(20), 'ATR1.not-a-code-at-all', 777777, 104);                                                     // not a code: no row at all
 await T(() => window.__terd.boardOpen());
 check('rows are on show at once, marked as not yet checked', await until(() => { const s = window.__terd.board(); return s.rows.length > 0 || s.status === 'Playing the throws back'; }, 10000));
 b = await settled();
 check('only the game that plays back true is left, with its tick', b && b.rows.length === 1 && b.rows[0].score === fmt(mid.score) && b.rows[0].state === 'ok' && b.rows[0].place === '1', JSON.stringify(b && b.rows));
-check('and the sheet says how many did not hold up', b && /^2 scores did not hold up when played back\.$/.test(b.status) && !b.bad, b && b.status);
+check(`and the sheet says how many did not hold up: the made-up score, the weak throw, the throw added after the win, the other stars${untapped ? ', the tap that never was' : ''}`, b && b.status === NOT_HELD && !b.bad, b && b.status);
 check('the other player has a made-up name, not "You"', b && /^[A-Z][a-z]+ [A-Z][a-z]+ \d\d$/.test(b.rows[0].name), b && b.rows[0] && b.rows[0].name);
 check('with no game of one\'s own today there is nothing to post', b && !b.post);
 await shot('others');
@@ -147,7 +162,7 @@ check('the fine print says what a post holds', await T(() => { const f = documen
 await page.click('#btn-board-post');
 b = await until(() => { const s = window.__terd.board(); return s.rows.length === 2 && s.rows.every((r) => r.state.includes('ok')) && /^Posted\./.test(s.status) ? s : null; }, 30000);
 check('one tap posts it: two rows, best first, this device\'s marked as "You"', b && b.rows[0].score === fmt(mid.score) && b.rows[1].score === fmt(low.score) && b.rows[1].name === 'You' && b.rows[1].state === 'ok me' && b.rows[0].name !== 'You', JSON.stringify(b && b.rows));
-check('the place is counted among confirmed rows', b && /^Posted\. You are number 2\. 2 scores did not hold up when played back\.$/.test(b.status), b && b.status);
+check('the place is counted among confirmed rows', b && b.status === 'Posted. You are number 2. ' + NOT_HELD, b && b.status);
 check('nothing is left to post', b && !b.post && await T(() => document.getElementById('board-fine').hidden));
 const sent = JSON.parse(posts.at(-1) || '{}');
 check('the post held a key, the rules and the code, and nothing else', Object.keys(sent).sort().join() === 'code,key,sim' && /^[0-9a-f]{32}$/.test(sent.key) && sent.sim === sim && readCode(sent.code)?.day === day && readCode(sent.code)?.score === low.score, JSON.stringify(Object.keys(sent)));
@@ -186,7 +201,7 @@ check('the save holds the best game as a code, and what was posted', unpackRepla
 // ---- 7. sideways on a phone: everything inside the frame
 const wide = await openPage(browser, { width: 844, height: 390 });
 await wide.page.addInitScript(() => { window.__TERD_BACKEND__ = 'webgl'; });
-for (let i = 0; i < 9; i += 1) plant(await whoOf(String(i).repeat(32)), codeOf(more[i]), more[i].score, 200 + i);
+for (let i = 0; i < 9; i += 1) await plant(await whoOf(String(i).repeat(32)), codeOf(more[i]), more[i].score, 200 + i);
 await wide.page.goto(base + '/');
 check('the site starts sideways', !!(await ready(wide.page)));
 await wide.page.evaluate(() => window.__terd.boardOpen());
@@ -197,15 +212,29 @@ check('ten rows at most are shown, all confirmed', w && w.rows.length === 10 && 
 check('sideways the sheet and every row are inside the frame', boxes.length === 12 && boxes.every(([l, t, r, bt]) => l >= 0 && t >= 0 && r <= 844 && bt <= 390), JSON.stringify(boxes.filter(([l, t, r, bt]) => l < 0 || t < 0 || r > 844 || bt > 390)));
 check('in two columns of five', rowBoxes.length === 10 && new Set(rowBoxes.map((x) => x[0])).size === 2 && new Set(rowBoxes.map((x) => x[1])).size === 5, JSON.stringify(rowBoxes));
 await shot('sideways', wide.page);
+check('sideways the list needs no scrolling at that size', await wide.page.evaluate(() => { const l = document.getElementById('board-list'); return l.scrollHeight <= l.clientHeight + 1; }));
+// a phone's browser sideways leaves less: the list scrolls, the sheet and its button stay inside the frame
+for (const [w2, h2] of [[667, 330], [568, 300]]) {
+  await wide.page.setViewportSize({ width: w2, height: h2 }); await wide.page.waitForTimeout(150);
+  const fit = await wide.page.evaluate(() => { const box = (id) => { const r = document.querySelector(id).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; }; const l = document.getElementById('board-list'); return { sheet: box('#board .sheet'), ok: box('#btn-board-close'), list: box('#board-list'), scrolls: l.scrollHeight > l.clientHeight + 1, rows: l.children.length }; });
+  check(`at ${w2} x ${h2} the sheet and its OK button are inside the frame, and the list scrolls`, [fit.sheet, fit.ok].every(([l, t, r, bt]) => l >= 0 && t >= 0 && r <= w2 && bt <= h2) && fit.scrolls && fit.rows === 10, JSON.stringify(fit));
+}
+await shot('sideways-short', wide.page);
 await wide.context.close();
 await T(() => window.__terd.boardOpen());
 b = await settled();
 check('upright, ten rows and the buttons fit too', b && b.rows.length === 10 && await T(() => [...document.querySelectorAll('#board-list button, #btn-board-close, #board .sheet')].every((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })), JSON.stringify(b && b.rows.length));
 await shot('ten-rows');
+check('upright the list needs no scrolling at that size', await T(() => { const l = document.getElementById('board-list'); return l.scrollHeight <= l.clientHeight + 1; }));
+await page.setViewportSize({ width: 360, height: 560 }); await page.waitForTimeout(150);
+check('on a small upright screen the sheet and its button stay inside, and the list scrolls', await T(() => { const inside = (id) => { const r = document.querySelector(id).getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }; const l = document.getElementById('board-list'); return inside('#board .sheet') && inside('#btn-board-close') && l.scrollHeight > l.clientHeight + 1; }), JSON.stringify(await T(() => { const r = document.querySelector('#board .sheet').getBoundingClientRect(); return [r.top, r.bottom, innerHeight]; })));
+await shot('small-upright');
+await page.setViewportSize({ width: 390, height: 780 }); await page.waitForTimeout(150);
 await page.click('#btn-board-close');
 
 // ---- 8. a board that is down, and no connection at all
 db.down = new Error('D1_ERROR: the database is away');
+forget();                                                                    // past the few seconds the Worker answers from memory
 await T(() => window.__terd.boardOpen());
 b = await settled();
 check('a board that is down says so, and the game goes on', b && b.bad && /having a rest/.test(b.status) && b.rows.length === 0, JSON.stringify(b));

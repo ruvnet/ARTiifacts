@@ -48,6 +48,24 @@ export function rowsFrom(data, day) {
   return rows.sort((a, b) => b.score - a.score);
 }
 
+/**
+ * The rows with this device's own game put among them: the server answers a board from memory for a few seconds, so
+ * right after a post its answer may not hold the row yet, or still hold the row as it was before it was bettered.
+ * `mine` is { who, code }. The game is checked like any other row before it counts.
+ */
+export function withMine(rows, mine, day) {
+  const [own] = mine ? rowsFrom({ rows: [mine] }, day) : [];
+  if (!own || rows.some((r) => r.who === own.who && r.score >= own.score)) return rows;
+  return [...rows.filter((r) => r.who !== own.who), own].sort((a, b) => b.score - a.score);
+}
+
+/**
+ * True if two lists of throws are the same throw for throw. A row holds up only if playing it back makes exactly
+ * the throws it lists: a game that is over before its last throw, or that lists a tap that never did anything, is
+ * somebody's game dressed up as another.
+ */
+export const sameThrows = (a, b) => a.length === b.length && a.every((s, i) => s.f === b[i].f && s.k === b[i].k && s.a === b[i].a && s.p === b[i].p && s.t === b[i].t);
+
 /** Why the board could not do what was asked: 'offline', 'slow', 'full', 'down', 'taken', 'rules' or 'refused'. */
 export class BoardError extends Error {
   constructor(kind) { super('board: ' + kind); this.kind = kind; }
@@ -96,13 +114,13 @@ export function createBoard(site, { sim, url = './api/daily', ask = globalThis.f
     async me() { const k = myKey(false); who ??= k ? await whoOf(k) : null; return who; },
     /** The day's rows, best first, unchecked. Throws a BoardError. */
     async load(day) { return rowsFrom(await call(`${url}?day=${day | 0}&sim=${sim}`), day); },
-    /** Posts a game by its code. Returns { who, best, rank }: the row's best score now, and its place. Throws a BoardError. */
+    /** Posts a game by its code. Returns { who, best }: this device's name on the board and its row's best score now. Throws a BoardError. */
     async post(code) {
       const k = myKey(true);
       const data = await call(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: k, sim, code }) });
-      if (!WHO.test(data.who || '') || !Number.isInteger(data.best) || !Number.isInteger(data.rank)) throw new BoardError('down');
+      if (!WHO.test(data.who || '') || !Number.isInteger(data.best)) throw new BoardError('down');
       who = data.who;
-      return { who: data.who, best: data.best, rank: data.rank };
+      return { who: data.who, best: data.best };
     },
   };
 }

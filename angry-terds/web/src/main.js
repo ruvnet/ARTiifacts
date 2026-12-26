@@ -27,7 +27,7 @@ import { askForLevel, gone, sampler, sorry } from './ask.js';
 import { askCoach, lineFor, outcome, think } from './coach.js';
 import { askDecree, decreeStage, fair, kept, playerRecord, ruleLine, terms } from './decree.js';
 import { createOffline, offlineWords } from './offline.js';
-import { createBoard, confirmRows, boardWords } from './board.js';
+import { createBoard, confirmRows, boardWords, withMine, sameThrows } from './board.js';
 import { SIM } from 'terd-sim';
 
 const TEST = !!globalThis.__TERD_TEST__;
@@ -35,7 +35,7 @@ const KEY_AIM = { ArrowUp: [0.035, 0], ArrowDown: [-0.035, 0], ArrowRight: [0, 0
 // what is on: a level (its place in the list and its version) or a stage of Endless or the Daily one
 const app = { screen: 'title', kind: 'level', level: -1, mode: 0, stage: null, tier: 1, backend: '', selected: 0, mapMode: 0 };
 let offline = null;                                                              // offline play, on the site only
-/** The Daily board, on the site only: the way to its server, the sheet that is open, what was confirmed, a core to confirm on. */
+/** The Daily board, on the site only: the way to its server, the sheet that is open, what was played back (by code), a core to play on. */
 let board = null, boardView = null, bench3 = null;
 const confirmed = new Map();
 const IDS = LEVELS.map((l) => l.id);
@@ -619,7 +619,7 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  * Opens the board of a day. The rows come from the server as replay codes; each is played back on a core of its own
  * before it counts, best first, a row a turn. `back` is the sheet to go back to, `note` a line to keep on show.
  */
-async function openBoard(day = today(), back = null, note = '') {
+async function openBoard(day = today(), back = null, note = '', posted = null) {
   if (!board) return;
   if (boardView && boardView.run) boardView.run.stop();
   const view = boardView = { day, back, rows: [], run: null, me: null };
@@ -628,12 +628,19 @@ async function openBoard(day = today(), back = null, note = '') {
   let rows;
   try {
     [rows, view.me] = await Promise.all([board.load(day), board.me()]);
+    rows = withMine(rows, posted, day);
     bench3 ??= await core.twin();
   } catch (e) { if (boardView === view) ui.boardStatus(boardWords(e), true); return; }
   if (boardView !== view) return;                                                 // closed or opened again while the answer was on its way
   if (!rows.length) { ui.boardStatus(note || (mine() ? 'No scores yet. Yours can be the first.' : 'No scores yet. Beat the stage to post one.')); return; }
   const stage = dailyStage(day);
-  const holds = (row) => { const { session, ok } = runTape(bench3, stage, row.tape); return ok && !!session.result && session.result.won && session.result.score === row.score; };
+  // A row holds up if playing it back makes exactly the throws it lists and wins the stage with the score and the
+  // stars it says. (A game that is over before its last throw, or that lists a tap that did nothing, is somebody's
+  // game with something added, to pass it off as another.)
+  const holds = (row) => {
+    const { session, ok } = runTape(bench3, stage, row.tape), r = session.result;
+    return ok && !!r && r.won && r.score === row.score && r.stars === row.stars && sameThrows(session.tape, row.tape);
+  };
   view.run = confirmRows(rows, { holds, known: confirmed, later: (fn) => setTimeout(fn, TEST ? 0 : 30), show: ({ rows: list, dropped, unchecked, done }) => {
     if (boardView !== view) return;
     view.rows = list;
@@ -660,10 +667,9 @@ async function postToBoard() {
   const code = d.code, score = codeScore(code);
   ui.boardPost(true, true); ui.boardStatus('Posting');
   try {
-    await board.post(code);
-    confirmed.set(code, true);                                                    // this device played that game itself
+    const { who } = await board.post(code);
     if (save.daily.last === view.day) { save.daily.posted = Math.max(save.daily.posted, score); persist(); }
-    if (boardView === view) await openBoard(view.day, view.back, 'Posted.');
+    if (boardView === view) await openBoard(view.day, view.back, 'Posted.', { who, code });
   } catch (e) {
     if (boardView === view) { ui.boardPost(true, false); ui.boardStatus(boardWords(e), true); }
   }
@@ -844,6 +850,9 @@ async function boot(hot) {
   // The Daily board lives on the site's own server. Inside Claude a page has no network of its own: null, and no way in is shown.
   board = createBoard(globalThis.terdSite, { sim: SIM });
   ui.setBoard(!!board);
+  // A game kept for the board was played under the rules of the build that kept it. Under other rules it would not
+  // play back the same, so it is not offered to a board of other rules.
+  if (save.daily.sim !== SIM) { save.daily.code = ''; save.daily.posted = 0; save.daily.sim = SIM; }
   // A republish reloads the page for anyone playing: hand progress and the current level across it.
   const h = globalThis.claude && globalThis.claude.hot;
   if (h && h.snapshot) h.snapshot(() => ({ save: packSave(save, IDS), screen: hotScreen(), kind: app.kind, level: app.level, id: IDS[app.level], mode: app.mode }));

@@ -4,7 +4,7 @@
 // It wins today's stage with throws the game's own solver found, posts that game with the POST button, and reads the
 // board back. Before that it posts one well-formed row with a made-up score under another key, to see the live page
 // drop it. It LEAVES TWO ROWS on the live board and prints the hashes they are kept under, so that whoever ran it
-// can take them off again (deploy/README.md):  DELETE FROM daily WHERE who IN ('...', '...');
+// can take them off again (deploy/README.md):  DELETE FROM daily WHERE who IN ('...', '...'); and set the board's count right.
 // A proxy named in HTTPS_PROXY is used. Captures go to artifacts/visual/v13-live/.
 import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright-core';
@@ -56,7 +56,8 @@ await page.click('#btn-board-close');
 
 // a well-formed row with a made-up score, under a key of its own: the server takes it, no page may show it
 const fakeKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join('');
-const fake = packReplay({ ref: { daily: day }, score: win.score + 9000, stars: 3, tape: win.tape });
+// (its first throw comes a frame later than the real game's: the very same throws would be refused as a copy)
+const fake = packReplay({ ref: { daily: day }, score: win.score + 9000, stars: 3, tape: win.tape.map((t, i) => (i ? t : { ...t, f: t.f + 1 })) });
 const planted = await T(async (body) => { const r = await fetch('./api/daily', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; }, { key: fakeKey, sim, code: fake });
 check('the server takes a well-formed row with a made-up score (it cannot know)', planted.status === 200 && planted.body.ok, JSON.stringify(planted));
 
